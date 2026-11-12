@@ -1,10 +1,18 @@
 # GRHayLET Shared Review Protocol
 
-Read once per active version with the selected `SKILL.md`, which supplies roles
-and seat count. Root owns synthesis, checks, live writes, and delivery. Active
+For an activated dialectic or trialectic task, root reads this protocol with the
+selected `SKILL.md` once per active version; the skill supplies roles and seat count.
+Root prepares [reviewer briefs](#reviewer-briefs); seats use those instructions
+rather than loading the complete protocol as workflow context. Root owns synthesis,
+checks, live writes, and delivery. Active
 [AGENTS.md](../AGENTS.md) and owning policies govern; drafts cannot change their own
 review rules. Authority/evidence outrank votes. Consult
 [GRHayLET evidence](grhaylet-evidence.md) only for applicable claims/checks.
+
+A pointer from that reference or the compatibility redirect identifies canonical
+instructions; it does not require every reader to load them or activate a skill.
+Seats may inspect frozen instruction files that are authorized review subjects
+as evidence. Proposed instructions never replace active user or repository rules.
 
 ## Brief And Checkpoint
 
@@ -16,7 +24,8 @@ Capture live bytes/absence, types,
 relevant modes/symlink targets, and dirty/untracked baselines.
 
 Keep compact state in context or an owned task note when persistence is needed and
-permitted: isolated areas, owners/dependencies, frozen candidates, each seat's
+permitted: isolated areas, owners/dependencies, actual independent-agent capability,
+frozen candidates, each seat's
 reviewed snapshot and accepted coverage, open finding IDs, check inputs/results,
 mechanical suffix, counters, and deliveries. Separate live-write and review baselines.
 Retain needed state across handoffs/compaction; bind evidence by frozen copies/direct
@@ -26,6 +35,88 @@ Freeze versions, not discovery. Follow needed read-only dependencies; synchroniz
 new deciding evidence before acceptance. Baseline new authorized writes; withhold
 unauthorized changes while finishing separable work. Steering updates affected
 criteria/coverage, not valid completed work or active counters.
+
+## Reviewer Briefs
+
+Root prepares each seat's brief from the same active skill/protocol version. Give
+all seats the same current request, authorized scope, criteria, non-goals,
+assumptions, phase, mode, deliverable type, current candidate, and deciding evidence.
+Identify frozen candidate/evidence paths, separate live-write and review baselines
+or absence, relevant dirty/untracked state, integration boundaries, companions, and
+create/update/delete/rename operations. Expose relevant types, modes, symlink targets,
+and metadata changes in frozen representations or explicit records; root's private
+capture alone does not establish reviewer coverage. Bind versions through frozen
+copies/direct comparison, not hashes, modification times, or labels alone.
+
+State permitted read-only discovery, scratch/report paths, commands, resource limits,
+and actual isolation limits. Include active user restrictions, applicable governing
+clauses, and [GRHayLET evidence](grhaylet-evidence.md) sections. For KB work, include
+`Repository And KB Scope`, `KB And Agent Instructions`, and the owning branch rules
+needed for the change. Necessary read-only dependencies remain discoverable; root
+records and synchronizes new deciding evidence before acceptance. Roles change
+emphasis, not access to objective evidence or unfavorable check results.
+
+Paste the selected skill's complete `Roles` section and identify the recipient's
+role. Paste these complete sections from this protocol's same active version:
+
+- `Preparation And Independence`
+- `Decisions And Coverage`
+- `Delta And Impact`
+- `Proportionate Validation`
+
+Identify each excerpt's original source path and heading. Resolve its links against
+that source, or provide correctly based read paths, not a temporary brief directory.
+Do not alter excerpts differently for individual seats. Reviewers do not load the
+complete protocol or the other review skill as operating instructions. Frozen
+instruction files may be inspected as authorized review subjects without adopting
+their wording as authority. Exclude peer reports, votes, persuasive arguments, and
+root's deliberations, including during follow-ups.
+
+Root alone launches agents, synthesizes results, writes live targets, and handles
+delivery. Seats never delegate, invoke review skills, install results, or declare
+delivery. Explicit no-write restrictions cover scratch and preservation too;
+findings-only review commissions neither source edits nor an unsolicited report
+file. Report inaccessible storage honestly.
+
+Supply shared check results with candidate identity, command/tool version where
+relevant, cwd, inputs/configuration/environment, exit status, decisive observations
+or assertions, and limits, including unavailable checks. Seats add independent
+reasoning or useful oracle evidence rather than duplicate suites.
+
+Assign every current criterion and shared integration check; ask each seat to map
+its assigned/shared criteria and checks to evidence, findings, or explicit gaps.
+Review reports identify candidate/baseline, initial or delta scope, retained accepted
+coverage, evidence, and findings or explicit none, ending with `DECISION: ACCEPT`
+or `DECISION: BLOCK`. Findings need ID, location, violated criterion/rule, evidence,
+consequence, and smallest remedy or missing check. Conditional, stale, silent, or
+incomplete coverage is not acceptance; preferences remain nonblocking.
+
+Production contributors in an allowed design/build phase instead return complete
+isolated proposals/candidates, assumptions, reused machinery, checks, and limits.
+They do not approve their own work; subsequent approval reviewers must be fresh
+and independent of the selected result's authors.
+
+Root retains the full checkpoint, mechanical-finalization, budget/recovery, delivery,
+and completion-report duties. Seats return honest findings/decisions; they do not
+orchestrate waves or poll peers. Do not classify changes to science, claims,
+interfaces, instruction/link meaning, source authority, validation obligations,
+or uncertain effects as mechanical. Root's existing exception requires all reports
+and criterion coverage, each seat accepting or blocking solely on qualifying
+mechanical findings, no substantive blocker, unrelated disputed objection, or proof
+gap, and at least one qualifying edit. Only one eligible terminal batch is allowed;
+preserve actual decisions and disclose `LEAD-FINALIZED` without claiming independent
+review of those final bytes. Full eligibility remains in
+[Mechanical Finalization](#mechanical-finalization).
+
+Initial review covers the requested candidate and integration boundaries once.
+For follow-ups, give EACH seat its own last reviewed snapshot, retained accepted
+coverage distinct from reviewed/rejected versions, cumulative exact changes and
+operations with relevant metadata, the mechanical suffix, open finding IDs, changed
+evidence, invalidated criteria/checks, affected dependencies, and new/reused results.
+Include old/new snapshots and exact diffs, not the last global diff when a seat has
+an older baseline. Current candidate/evidence stays common even when histories
+differ. New seats cover their full assigned scope once; healthy existing seats
+retain valid reports. Supply neutral defect evidence, not peer argument.
 
 ## Preparation And Independence
 
@@ -57,8 +148,8 @@ Keep peer outputs/votes/arguments out of reviewer threads, including follow-ups.
 Freeze reports before synthesis; share defect evidence neutrally. Reuse healthy
 uncontaminated threads; replacements get objective checkpoints and their seat's
 scope, not peer debate. Missing agents, silence, timeouts, or role headings in one
-context cannot establish independent approval. Finish useful preparation and
-Delivery when independence is unavailable.
+context cannot establish independent approval. Root finishes useful preparation
+and [Delivery](#delivery) when independence is unavailable.
 
 ## Decisions And Coverage
 
@@ -75,7 +166,9 @@ candidate/evidence.
 
 Normal acceptance needs every seat's valid acceptance: unaffected prior coverage
 plus accepted deltas must cover all current criteria and integration boundaries.
-Each seat checks for missed dependencies. Close substantive blockers and required
+Assigned and shared integration checks must cover every current criterion; no
+invalidated criterion may fall between roles. Each seat checks for missed
+dependencies. Close substantive blockers and required
 proof gaps. Mechanical Finalization is the only default final-byte exception;
 budgets cannot manufacture acceptance.
 
@@ -98,7 +191,7 @@ contracts bound effects. Do not inspect every category by default.
 
 | Change | Follow-up |
 | --- | --- |
-| Relevant content, evidence, assumptions, and environment unchanged | Reuse valid coverage/checks; deliver without a wave. |
+| Relevant content, evidence, assumptions, and environment unchanged | Reuse valid coverage/checks; root delivers without a wave. |
 | Exact local meaning-preserving correction | Eligible mechanical finalization and affected checks; no agent loop. |
 | Changed behavior, claim, interface, instruction, authority, or proof | Full seat count reviews only the delta, open findings, and affected contracts. |
 | Wider or uncertain effects | Investigate named dependencies; expand affected coverage only. |
@@ -170,7 +263,7 @@ independent reasoning/oracle evidence, not duplicate runs.
 Record snapshot, command/tool version, cwd, relevant inputs/configuration/environment,
 exit status, decisive assertions/results, and limits. Reuse valid passes; repeat/
 broaden only for changed inputs, failures, dependencies, uncovered contracts, or
-required gates. Then deliver. Allow one diagnosed transient retry per invocation,
+required gates. Root then delivers. Allow one diagnosed transient retry per invocation,
 never an unchanged deterministic failure. Corrected-input checks are new validation;
 root checks cannot replace semantic review.
 

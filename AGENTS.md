@@ -4,6 +4,18 @@ This root selects among evidence-isolated knowledge-base branches. Each branch
 admits only its matching source tree as domain evidence; no branch is authority
 for another.
 
+## Borda Panel
+
+Skip cross-model review unless explicitly requested; never ask whether to run it.
+A requested Borda panel (N independent agents that rank each other's reports),
+including "use borda" or "run borda", uses `.agents/skills/borda/SKILL.md`.
+Read that skill before starting. It requires a task, N of at least 2, and an
+output filename. Ask for a missing task or N; infer an unused output path when
+omitted, subject to repository rules. Borda itself imposes no naming restrictions.
+Merely mentioning, auditing, or editing the skill does not activate a panel.
+Borda produces one document; code changes appear only as proposed patches in
+that document. Its procedure is separate from `.agents/review-protocol.md`.
+
 ## Branch Selector
 
 | Branch | Exclusive evidence scope | Start here |

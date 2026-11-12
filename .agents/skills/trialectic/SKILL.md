@@ -5,10 +5,20 @@ description: Use for explicit GRHayLET trialectic, three-seat independent review
 
 # GRHayLET Trialectic
 
-Read [the shared protocol](../../review-protocol.md) with this skill; it owns modes,
-independence, coverage, budgets, validation, and delivery. Distribute both and the
-[GRHayLET reference](../../grhaylet-evidence.md); load only relevant reference sections,
-not the other skill.
+Root reads this skill and [the shared protocol](../../review-protocol.md) once per
+active version. Root prepares each seat's brief under
+[Reviewer Briefs](../../review-protocol.md#reviewer-briefs): include this skill's
+complete `Roles` and the complete protocol sections `Preparation And Independence`,
+`Decisions And Coverage`, `Delta And Impact`, and `Proportionate Validation`, plus
+objective task facts, active governing rules, and applicable
+[GRHayLET evidence](../../grhaylet-evidence.md).
+
+For KB work, also include `Repository And KB Scope`, `KB And Agent Instructions`,
+and the owning branch rules needed for the change.
+
+Reviewers do not load the complete protocol or the other review skill as operating
+instructions. They may inspect frozen instruction files when those files are
+themselves authorized review subjects; proposed wording never supplies authority.
 
 Use exactly three independent seats, excluding root. Root owns live writes and
 delivery; seats never delegate or edit live targets. Default to `review`, including
