@@ -9,7 +9,7 @@ import subprocess
 import sys
 import unicodedata
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from html import unescape
 from html.entities import html5
@@ -190,8 +190,13 @@ TICK_RUN_RE = re.compile(r"\x60+")
 EMPHASIS_RUN_RE = re.compile(r"_+|\*+|~+")
 INLINE_HTML_COMMENT = r"(?:<!---->|<!--(?:-?[^>-])(?:-?[^-])*-->)"
 RAW_HTML_COMMENT = r"<!--(?:-?>|.*?(?:--!?>|\Z))"
+URI_AUTOLINK = r"[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\x00-\x20\x7f]*"
+EMAIL_DOMAIN_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+EMAIL_AUTOLINK = rf"[A-Za-z0-9.!#$%&'*+/=?^_`{{|}}~-]+@{EMAIL_DOMAIN_LABEL}(?:\.{EMAIL_DOMAIN_LABEL})*"
 INLINE_TOKEN_RE = re.compile(
-    rf"(?P<escape>{PUNCTUATION_ESCAPE})|(?P<ticks>\x60+)|(?P<opener>!?\[)|(?P<closer>\])"
+    rf"(?P<escape>{PUNCTUATION_ESCAPE})|(?P<hard_break>\\\r?\n)"
+    rf"|(?P<ticks>\x60+)|(?P<opener>!?\[)|(?P<closer>\])"
+    rf"|(?P<autolink><(?:{URI_AUTOLINK}|{EMAIL_AUTOLINK})>)"
     rf"|(?P<tag>{HTML_ELEMENT})|(?P<comment>{INLINE_HTML_COMMENT})",
     re.DOTALL,
 )
@@ -209,7 +214,7 @@ REFERENCE_DEFINITION = re.compile(
 REFERENCE_LINE_TAIL = re.compile(r"[ \t]*(?:\n|$)")
 HTML_MARKUP_RE = re.compile(rf"(?P<tag>{HTML_ELEMENT})|(?P<comment>{RAW_HTML_COMMENT})", re.DOTALL)
 HTML_NAME_RE = re.compile(r"</?([A-Za-z][A-Za-z0-9-]*)")
-TABLE_PIPE_RE = re.compile(r"\\[\\|]|\|")
+TABLE_PIPE_RE = re.compile(r"\\\||\|")
 DELIMITED_HTML = (
     (re.compile(r"^ {0,3}<!--"), re.compile("-->"), True),
     (re.compile(r"^ {0,3}<\?"), re.compile(r"\?>"), False),
@@ -227,6 +232,10 @@ def rel(path: Path) -> str:
     """Return repository-relative POSIX path when possible."""
     try:
         return path.resolve().relative_to(ROOT).as_posix()
+    except (OSError, RuntimeError, ValueError):
+        pass
+    try:
+        return path.relative_to(ROOT).as_posix()
     except ValueError:
         return str(path)
 
@@ -235,7 +244,7 @@ def inside(path: Path, parent: Path) -> bool:
     """Return whether resolved path lies at or below parent."""
     try:
         path.resolve().relative_to(parent.resolve())
-    except ValueError:
+    except (OSError, RuntimeError, ValueError):
         return False
     return True
 
@@ -264,10 +273,15 @@ class Markdown:
     headings: tuple[tuple[int, str, int, int], ...]
     anchor_titles: tuple[str, ...]
     table_lines: frozenset[int]
+    table_spans: dict[int, tuple[tuple[int, int], ...]]
     overwide_rows: frozenset[int]
+    table_pipe_escapes: tuple[tuple[int, int], ...]
     comments: tuple[tuple[int, int], ...]
     html_tags: tuple[tuple[int, str], ...]
+    inline_spans: tuple[tuple[int, int], ...]
+    blockquote_spans: tuple[tuple[int, int], ...]
     inline_links: tuple[InlineLink, ...]
+    autolink_offsets: tuple[int, ...]
     reference_lines: tuple[int, ...]
     empty_link_labels: tuple[int, ...]
 
@@ -414,6 +428,8 @@ def inline_tokens(text, start, end):
             elif opener and opener.image and opener.contains_link:
                 mark_outer_links(openers)
             continue
+        elif token["autolink"] is not None:
+            mark_outer_links(openers)
         tokens.append((token, start))
     links.sort(key=lambda link: link.start)
     images = [link for link in links if link.image]
@@ -498,8 +514,10 @@ def inline_markup(text, start, end):
     for token, tail in tokens:
         if token["ticks"] is not None:
             hidden.extend(((token.start(), token.end()), (tail - len(token["ticks"]), tail)))
-        elif token["escape"] is not None:
+        elif token["escape"] is not None or token["hard_break"] is not None:
             hidden.append((token.start(), token.start() + 1))
+        elif token["autolink"] is not None:
+            hidden.extend(((token.start(), token.start() + 1), (tail - 1, tail)))
     for link in links:
         if link.image:
             hidden.append((link.start, link.end))
@@ -573,6 +591,19 @@ def table_delimiter(cells: list[str] | None) -> bool:
     return bool(cells) and all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells)
 
 
+def inline_source_slice(text, start, end, table_cell):
+    """Apply the table's pipe escapes before inline parsing and map positions to raw text."""
+    positions = range(start, end + 1)
+    escapes = []
+    if table_cell:
+        escapes = [(mark.start(), mark.start() + 1) for mark in TABLE_PIPE_RE.finditer(text, start, end)
+                   if mark[0] != "|"]
+    if not escapes:
+        return text[start:end], positions, escapes
+    removed = {left for left, _ in escapes}
+    return remove_regions(text, start, end, escapes), [pos for pos in positions if pos not in removed], escapes
+
+
 @lru_cache(maxsize=128)
 def scan_markdown(raw: str) -> Markdown:
     """Find the KB's checked Markdown blocks and retain original source offsets."""
@@ -584,10 +615,12 @@ def scan_markdown(raw: str) -> Markdown:
     html_blocks = []
     html_comments = []
     inline_blocks = []
+    blockquotes = []
     reference_lines = set()
     container_prefixes = []
     title_spans = []
     table_lines = set()
+    table_spans = {}
     overwide_rows = set()
     discarded_cells = []
 
@@ -632,9 +665,11 @@ def scan_markdown(raw: str) -> Markdown:
                 return line + 1
         return len(lines)
 
-    def table_line(index, column, top_level, width):
+    def table_line(index, column, top_level, width, quoted):
         if top_level:
             table_lines.add(index + 1)
+        if quoted:
+            blockquotes.append((offsets[index], offsets[index + 1]))
         content = original[index][position(index, column) - offsets[index]:]
         start = position(index, column)
         spans = table_cell_spans(content)
@@ -642,10 +677,15 @@ def scan_markdown(raw: str) -> Markdown:
             if top_level:
                 overwide_rows.add(index + 1)
             discarded_cells.append((start + spans[width][0], start + len(content)))
-        inline_blocks.extend((start + left, start + right) for left, right in spans[:width])
+        admitted = tuple((start + left, start + right) for left, right in spans[:width])
+        inline_blocks.extend((left, right, True) for left, right in admitted)
+        if top_level:
+            table_spans[index + 1] = admitted
 
-    def record_references(paragraph):
+    def record_paragraph(paragraph, containers):
         first, start = paragraph[0]
+        if None in containers:
+            blockquotes.append((offsets[first], offsets[paragraph[-1][0] + 1]))
         if expanded[first][start:].lstrip(" ").startswith("["):
             normalized = "\n".join(expanded[row][column:] for row, column in paragraph)
             reference_lines.update(paragraph[row][0] + 1 for row in leading_reference_rows(normalized))
@@ -654,13 +694,13 @@ def scan_markdown(raw: str) -> Markdown:
         paragraph = []
         table_width = 0
         top_level = not containers
+        quoted = None in containers
 
         def finish_paragraph(end):
             if paragraph:
                 first, column = paragraph[0]
-                span = (position(first, column), offsets[end])
-                inline_blocks.append(span)
-                record_references(paragraph)
+                inline_blocks.append((position(first, column), offsets[end], False))
+                record_paragraph(paragraph, containers)
                 paragraph.clear()
 
         while index < len(lines):
@@ -710,9 +750,9 @@ def scan_markdown(raw: str) -> Markdown:
                 left = position(index, column + heading.start(2))
                 right = position(index, column + heading.start(2) + len(body))
                 title_spans.append((len(heading[1]), offsets[index], end, [(left, right)], top_level))
-                inline_blocks.append((left, right))
+                inline_blocks.append((left, right, False))
             elif paragraph and (underline := SETEXT_UNDERLINE_RE.fullmatch(content)):
-                record_references(paragraph)
+                record_paragraph(paragraph, containers)
                 level = 1 if underline[1][0] == "=" else 2
                 parts = [(position(line, start), offsets[line] + len(original[line])) for line, start in paragraph]
                 title_spans.append((level, offsets[paragraph[0][0]], end, parts, top_level))
@@ -726,7 +766,7 @@ def scan_markdown(raw: str) -> Markdown:
                     next_line = scan_blocks(index, (*containers, indent), column + min(indent, len(content)))
             elif not blank and not thematic:
                 if table_width:
-                    table_line(index, column, top_level, table_width)
+                    table_line(index, column, top_level, table_width, quoted)
                 elif paragraph and table_delimiter(cells := table_cells(content)):
                     previous, previous_column = paragraph[-1]
                     header = expanded[previous][previous_column:]
@@ -735,7 +775,7 @@ def scan_markdown(raw: str) -> Markdown:
                         table_width = len(cells)
                         paragraph.pop()
                         finish_paragraph(previous)
-                        table_line(previous, previous_column, top_level, table_width)
+                        table_line(previous, previous_column, top_level, table_width, quoted)
                         if top_level:
                             table_lines.add(next_line)
                     else:
@@ -756,19 +796,21 @@ def scan_markdown(raw: str) -> Markdown:
     inline_masks = []
     html_tags = []
     document_links = []
+    autolink_offsets = []
+    empty_link_labels = set()
     visible_hidden = []
     visible_breaks = []
     visible_literals = []
+    table_pipe_escapes = []
     inline_source = blank_regions(raw, container_prefixes)
 
-    def html_token(token):
-        span = token.span()
+    def html_token(token, span):
         if token["comment"] is not None:
             comments.append(span)
             visible_hidden.append(span)
         else:
             tag = token["tag"]
-            html_tags.append((token.start(), tag))
+            html_tags.append((span[0], tag))
             inline_masks.append(span)
             name = HTML_NAME_RE.match(tag)[1].lower()
             if name in HTML_BLOCK_TAGS or name in {"br", "pre"}:
@@ -778,27 +820,49 @@ def scan_markdown(raw: str) -> Markdown:
 
     for start, end in html_comments:
         for token in HTML_MARKUP_RE.finditer(inline_source, start, end):
-            html_token(token)
-    for start, end in inline_blocks:
-        tokens, delimiters, links = inline_markup(inline_source, start, end)
-        visible_hidden.extend(delimiters)
-        visible_literals.extend(inline_literal_spans(tokens))
-        document_links.extend(links)
+            html_token(token, token.span())
+    for start, end, table_cell in inline_blocks:
+        source, positions, escapes = inline_source_slice(inline_source, start, end, table_cell)
+
+        def source_span(left, right):
+            first = positions[left]
+            return first, positions[right - 1] + 1 if left < right else first
+
+        tokens, delimiters, links = inline_markup(source, 0, len(source))
+        table_pipe_escapes.extend(escapes)
+        visible_hidden.extend(source_span(left, right) for left, right in delimiters)
+        visible_literals.extend(source_span(left, right) for left, right in inline_literal_spans(tokens))
         for link in links:
+            link_start, link_end = source_span(link.start, link.end)
+            title = source_span(*link.title) if link.title is not None else None
+            document_links.append(replace(link, start=link_start, end=link_end,
+                                          label_start=positions[link.label_start - 1] + 1,
+                                          label_end=positions[link.label_end],
+                                          title=title))
             if link.image:
-                inline_masks.append((link.start, link.end))
-            elif link.title is not None:
-                inline_masks.append(link.title)
+                inline_masks.append((link_start, link_end))
+                continue
+            if title is not None:
+                inline_masks.append(title)
+            label, has_image = displayed_inline(source[link.label_start:link.label_end])
+            if not has_image and not has_visible_label_text(label):
+                empty_link_labels.add(raw.count("\n", 0, link_start) + 1)
         for token, tail in tokens:
+            if token["autolink"] is not None:
+                autolink_offsets.append(positions[token.start()])
+                inline_masks.append(source_span(token.start(), tail))
+                continue
             if token["comment"] is not None or token["tag"] is not None:
-                html_token(token)
+                html_token(token, source_span(*token.span()))
                 continue
             if token["ticks"] is not None or (token["escape"] or "")[-1:] in {"[", "!"}:
-                inline_masks.append((token.start(), tail))
+                inline_masks.append(source_span(token.start(), tail))
     comments.sort()
+    table_pipe_escapes.sort()
     scope = blank_regions(raw, code_blocks + comments)
     visible_scope = displayed_text(
-        blank_regions(scope, visible_breaks + discarded_cells), visible_hidden, visible_literals, html_blocks,
+        blank_regions(scope, visible_breaks + discarded_cells), visible_hidden + table_pipe_escapes,
+        visible_literals, html_blocks,
     )
     structure = blank_regions(raw, code_blocks + html_blocks + comments + discarded_cells)
     link_text = blank_regions(structure, inline_masks)
@@ -809,16 +873,12 @@ def scan_markdown(raw: str) -> Markdown:
         anchor_titles.append(" ".join(raw[left:right].strip() for left, right in parts).strip())
         if top_level:
             headings.append((level, title, start, end))
-    empty_link_labels = set()
-    for link in document_links:
-        if not link.image:
-            label, has_image = displayed_inline(inline_source[link.label_start:link.label_end])
-            if not has_image and not has_visible_label_text(label):
-                empty_link_labels.add(raw.count("\n", 0, link.start) + 1)
     return Markdown(structure, link_text, scope, visible_scope, tuple(headings), tuple(anchor_titles),
-                    frozenset(table_lines), frozenset(overwide_rows), tuple(comments), tuple(html_tags),
-                    tuple(sorted(document_links, key=lambda link: link.start)), tuple(sorted(reference_lines)),
-                    tuple(sorted(empty_link_labels)))
+                    frozenset(table_lines), table_spans, frozenset(overwide_rows), tuple(table_pipe_escapes),
+                    tuple(comments), tuple(html_tags), tuple((left, right) for left, right, _ in inline_blocks),
+                    tuple(blockquotes),
+                    tuple(sorted(document_links, key=lambda link: link.start)),
+                    tuple(autolink_offsets), tuple(sorted(reference_lines)), tuple(sorted(empty_link_labels)))
 
 
 def mask_code(text: str) -> str:
@@ -844,12 +904,14 @@ def decode_markdown_entity(match: re.Match[str]) -> str:
 
 
 def inline_literal_spans(tokens):
-    """Keep code and escaped ampersands literal during entity decoding."""
+    """Keep code, autolink text, and escaped ampersands literal during entity decoding."""
     for token, end in tokens:
         if token["ticks"] is not None:
             yield token.end(), end - len(token["ticks"])
         elif token["escape"] == r"\&":
             yield end - 1, end
+        elif token["autolink"] is not None:
+            yield token.start() + 1, end - 1
 
 
 def displayed_text(text, hidden, literal_spans, html_blocks=()):
@@ -865,7 +927,7 @@ def displayed_text(text, hidden, literal_spans, html_blocks=()):
         if raw_html:
             words.extend(unescape(part) for part in unmasked_parts(text, left, right, hidden))
         else:
-            value = text[left:right]
+            value = remove_regions(text, left, right, hidden)
             if value.startswith(" ") and value.endswith(" ") and value.strip(" "):
                 value = value[1:-1]
             words.append(value)
@@ -891,6 +953,11 @@ def has_visible_label_text(label: str) -> bool:
         if unicodedata.category(character).startswith(("L", "N", "P", "S")):
             return True
     return False
+
+
+def has_visible_statement(text: str) -> bool:
+    shown, _ = displayed_inline(text)
+    return has_visible_label_text(shown)
 
 
 def heading_slug(title: str) -> str:
@@ -926,7 +993,6 @@ def resolve_link(
     source: Path, target: str, *, failures: list[str] | None = None, line: int | None = None,
 ) -> tuple[Path | None, str]:
     """Resolve local Markdown link target and anchor."""
-    target = target.strip()
     if target.startswith("<") and target.endswith(">"):
         target = target[1:-1]
     return resolve_destination(source, decode_link_markup(target), failures=failures, line=line)
@@ -936,7 +1002,6 @@ def resolve_destination(
     source: Path, destination: str, *, failures: list[str] | None = None, line: int | None = None,
 ) -> tuple[Path | None, str]:
     """Resolve a scheme-free repository destination without changing its file name."""
-    destination = destination.strip(" \t\r\n")
     if destination.startswith("//") or URL_SCHEME.match(destination):
         return None, ""
     before_anchor, _, fragment = destination.partition("#")
@@ -987,6 +1052,10 @@ def links(
             continue
         number = raw.count("\n", 0, link.start) + 1
         target, anchor = resolve_link(path, link.destination, failures=failures, line=number)
+        if target is not None and failures is not None and not check_link_target(
+            failures, path, link.destination, target, anchor, number,
+        ):
+            continue
         if not link.image:
             result.append((number, raw[link.label_start:link.label_end], link.destination, target, anchor))
     return result
@@ -1000,27 +1069,33 @@ class HTMLAttributes(HTMLParser):
         self.values: list[tuple[str, str]] = []
 
     def handle_starttag(self, tag, attrs):
-        self.values.extend((name, value) for name, value in attrs if name in {"href", "src", "title", "alt"} and value)
+        self.values.extend(
+            (name, value or "") for name, value in attrs
+            if name == "href" or (name in {"src", "title", "alt"} and value)
+        )
 
 
-def html_attributes(raw: str):
-    """Yield decoded HTML attributes with their source lines."""
-    for start, tag in scan_markdown(raw).html_tags:
+def html_attributes(markdown: Markdown):
+    """Yield decoded HTML attributes with their source offsets."""
+    for start, tag in markdown.html_tags:
         attributes = HTMLAttributes()
         attributes.feed(tag)
-        line = raw.count("\n", 0, start) + 1
         for name, value in attributes.values:
-            yield line, name, value
+            yield start, name, value
 
 
 def html_links(path: Path, *, failures: list[str] | None = None) -> tuple[tuple[Path, str], ...]:
     """Return HTML destinations and fragments for scope and duplicate checks."""
+    raw = read(path)
     destinations = []
-    for line, name, value in html_attributes(read(path)):
+    for start, name, value in html_attributes(scan_markdown(raw)):
         if name not in {"href", "src"}:
             continue
-        target, anchor = resolve_destination(path, value, failures=failures, line=line)
+        line = raw.count("\n", 0, start) + 1
+        target, anchor = resolve_destination(path, value.strip(" \t\r\n"), failures=failures, line=line)
         if target is not None:
+            if failures is not None:
+                check_link_target(failures, path, value, target, anchor, line)
             destinations.append((target, anchor))
     return tuple(destinations)
 
@@ -1029,18 +1104,65 @@ def html_link_targets(path: Path) -> set[Path]:
     return {target for target, _ in html_links(path)}
 
 
-def clickable_cell_links(cell: str) -> list[InlineLink]:
-    """Read the same displayed link tokens in a table cell or an issue field."""
-    _, links = inline_tokens(cell, 0, len(cell))
-    return [link for link in links if not link.image]
+def other_link_offsets(markdown: Markdown) -> set[int]:
+    """Return HTML href and angle-bracket autolink offsets."""
+    return set(markdown.autolink_offsets) | {start for start, name, _ in html_attributes(markdown) if name == "href"}
 
 
-def exact_link_match(cell: str) -> InlineLink | None:
-    """Return one clickable Markdown link only when it fills the cell."""
-    links = clickable_cell_links(cell)
-    if len(links) == 1 and links[0].start == 0 and links[0].end == len(cell):
-        return links[0]
-    return None
+def html_anchor_spans(markdown: Markdown):
+    """Find complete HTML links contained in the same parsed inline block."""
+    opening = None
+    for start, tag in sorted(markdown.html_tags):
+        if HTML_NAME_RE.match(tag)[1].lower() != "a":
+            continue
+        if tag.startswith("</"):
+            end = start + len(tag)
+            if opening is not None and any(left <= opening < start and end <= right
+                                           for left, right in markdown.inline_spans):
+                yield opening, end
+            opening = None
+        else:
+            attributes = HTMLAttributes()
+            attributes.feed(tag)
+            opening = start if any(name == "href" for name, _ in attributes.values) else None
+
+
+def line_fields(markdown: Markdown) -> str:
+    """Expose field syntax at source offsets outside examples and links."""
+    hidden = [(link.start, link.end) for link in markdown.inline_links]
+    hidden.extend(html_anchor_spans(markdown))
+    hidden.extend(markdown.blockquote_spans)
+    return blank_regions(markdown.link_text, hidden)
+
+
+def inline_block_origins(markdown: Markdown) -> dict[int, int]:
+    """Map zero-based source lines to the start of their parsed inline content."""
+    text = markdown.structure
+    origins = {}
+    for start, end in markdown.inline_spans:
+        if start == end:
+            continue
+        first = text.count("\n", 0, start)
+        last = text.count("\n", 0, end - 1)
+        for line in range(first, last + 1):
+            origins.setdefault(line, start)
+    return origins
+
+
+def links_in_span(markdown: Markdown, start: int, end: int) -> list[InlineLink]:
+    """Find bracketed links parsed in this part of the original document."""
+    return [link for link in markdown.inline_links if not link.image and start <= link.start and link.end <= end]
+
+
+def exact_link_match(markdown: Markdown, start: int, end: int) -> InlineLink | None:
+    """Return a parsed link that fills the span apart from whitespace and comments."""
+    matches = links_in_span(markdown, start, end)
+    if len(matches) != 1:
+        return None
+    link = matches[0]
+    if markdown.structure[start:link.start].strip() or markdown.structure[link.end:end].strip():
+        return None
+    return link
 
 
 def tables(path: Path, *, section_name=None) -> list[tuple[list[str], list[tuple[int, list[str]]]]]:
@@ -1053,7 +1175,7 @@ def tables(path: Path, *, section_name=None) -> list[tuple[list[str], list[tuple
         if span is None:
             return []
         start, end = span
-    first_line = raw.count("\n", 0, start) + 1
+    first_line = len(raw[:start].splitlines()) + 1
     result: list[tuple[list[str], list[tuple[int, list[str]]]]] = []
     header: list[str] | None = None
     rows: list[tuple[int, list[str]]] = []
@@ -1099,12 +1221,6 @@ def section_span(markdown: Markdown, name: str) -> tuple[int, int] | None:
         start += 1
     end = headings[index + 1][2] if index + 1 < len(headings) else length
     return start, end
-
-
-def section(markdown: Markdown, name: str) -> str:
-    """Return the structural text of one named H2 section."""
-    span = section_span(markdown, name)
-    return markdown.structure[span[0]:span[1]].strip() if span is not None else ""
 
 
 def gr_normalize_heading(value: str) -> str:
@@ -1274,10 +1390,12 @@ def require_table(failures, path, columns, width, *, optional=False, section_nam
         where = f" in {section_name}" if section_name is not None else ""
         fail(failures, path, f"expected one table with columns {' | '.join(columns)}{where}")
         return []
-    lines = read(path).splitlines()
+    raw = read(path)
+    lines = raw.splitlines()
+    spans = scan_markdown(raw).table_spans
     valid = []
     for number, cells in scoped[0]:
-        if len(cells) != len(columns) or any(not cell for cell in cells):
+        if len(cells) != len(columns) or any(not cell for cell in cells) or len(spans.get(number, ())) != len(columns):
             fail(failures, path, "malformed table row or empty cell", number)
             continue
         if size(lines[number - 1]) > width:
@@ -1367,22 +1485,35 @@ def check_inventory(failures):
     return expected
 
 
+def check_link_target(failures, path, destination, target, anchor, number):
+    """Check a resolved local destination before using it for navigation."""
+    if not inside(target, ROOT):
+        fail(failures, path, f"link target escapes repository: {destination}", number)
+        return False
+    if not target.exists():
+        fail(failures, path, f"link target missing: {destination}", number)
+        return False
+    if anchor:
+        try:
+            known_anchor = target.is_file() and anchor in anchors(target)
+        except (OSError, UnicodeError):
+            fail(failures, path, f"unable to read link anchor target as UTF-8: {destination}", number)
+            return False
+        if not known_anchor:
+            fail(failures, path, f"link anchor missing: {destination}", number)
+            return False
+    if target.parent == ROOT and target.name in COMMISSIONED:
+        fail(failures, path, f"coordination artifact enters KB routing: {target.name}", number)
+        return False
+    return True
+
+
 def check_links(failures, files):
     graph = defaultdict(set)
     for path in sorted(files):
         html_links(path, failures=failures)
-        for number, _, raw, target, anchor in links(path, failures=failures):
-            if target is None:
-                continue
-            if not inside(target, ROOT):
-                fail(failures, path, f"link target escapes repository: {raw}", number)
-            elif not target.exists():
-                fail(failures, path, f"link target missing: {raw}", number)
-            elif anchor and (not target.is_file() or anchor not in anchors(target)):
-                fail(failures, path, f"link anchor missing: {raw}", number)
-            elif target.name in COMMISSIONED:
-                fail(failures, path, f"coordination artifact enters KB routing: {target.name}", number)
-            else:
+        for _, _, _, target, _ in links(path, failures=failures):
+            if target is not None:
                 graph[path].add(target)
     return graph
 
@@ -1478,7 +1609,8 @@ def check_registry(failures, branch):
         members = set()
         for match in matches:
             if not inside(match, branch.root):
-                fail(failures, path, f"source pattern escapes {branch.tree}: {match.name}", number)
+                fail(failures, path,
+                     f"source pattern escapes or cannot be resolved within {branch.tree}: {match.name}", number)
                 continue
             if branch.namespace == "grhaylid" and not match.is_file():
                 fail(failures, path, f"GRHayLID pattern also matches non-file: {rel(match)}", number)
@@ -1504,6 +1636,7 @@ def check_registry(failures, branch):
 
 def check_aliases(failures, branch, records, owners):
     path = branch.manifest
+    markdown = scan_markdown(read(path))
     aliases = set()
     columns = ["Former ID", "Canonical ID", "Original path", "Recheck"]
     for number, row in require_table(failures, path, columns, 450, optional=bool(branch.namespace)):
@@ -1516,7 +1649,8 @@ def check_aliases(failures, branch, records, owners):
             fail(failures, path, "invalid, duplicate, or misowned source alias", number)
             continue
         aliases.add(former[1])
-        rechecks = [resolve_link(path, link.destination) for link in clickable_cell_links(row[3])]
+        rechecks = [resolve_link(path, link.destination)
+                    for link in links_in_span(markdown, *markdown.table_spans[number][3])]
         if not rechecks or any(
             not anchor or target not in branch.leaves | {branch.wiki / "contradictions.md"}
             for target, anchor in rechecks
@@ -1752,15 +1886,26 @@ def one_h1(raw):
     )
 
 
-def check_preamble(failures, path, parent, status, publication=None):
+def preamble_status(lines: list[str]) -> str | None:
+    """Read the status attached to the scope on the preamble's third line."""
+    match = re.fullmatch(r"> .+ · Status: ([a-z]+)", lines[2]) if len(lines) > 2 else None
+    return match[1] if match else None
+
+
+def check_preamble(failures, path, parent, statuses, publication=None):
     raw = read(path)
+    markdown = scan_markdown(raw)
     lines = raw.splitlines()
+    status = preamble_status(lines)
     up = re.fullmatch(r"> Up: (.+)", lines[3]) if len(lines) > 3 else None
-    link = exact_link_match(up[1]) if up else None
+    link = None
+    if up:
+        start = sum(map(len, raw.splitlines(keepends=True)[:3]))
+        link = exact_link_match(markdown, start + up.start(1), start + up.end(1))
     if (not one_h1(raw) or len(lines) < 5 or lines[1]
-            or not re.fullmatch(rf"> .+ · Status: (?:{status})", lines[2])
+            or status not in statuses
             or link is None or resolve_link(path, link.destination) != (parent, "")
-            or sum(line.startswith("> Up:") for line in mask_code(raw).splitlines()) != 1):
+            or sum(line.startswith("> Up:") for line in markdown.structure.splitlines()) != 1):
         fail(failures, path, "invalid H1, scope/status, or exact Up link in preamble")
         return
     tail = lines[4:]
@@ -1774,13 +1919,15 @@ def check_preamble(failures, path, parent, status, publication=None):
     html_parents = sum(target == parent for target, _ in html_links(path))
     if ordinary_parents != 1 or html_parents:
         fail(failures, path, "page must link its parent only in Up")
+    return status
 
 
 def check_routes(failures, path, expected, *, section_name=None):
+    markdown = scan_markdown(read(path))
     rows = require_table(failures, path, ["Page", "Use it for"], 450, section_name=section_name)
     targets = Counter()
-    for number, row in rows:
-        link = exact_link_match(row[0])
+    for number, _ in rows:
+        link = exact_link_match(markdown, *markdown.table_spans[number][0])
         target, anchor = resolve_link(path, link.destination) if link else (None, "")
         if target not in expected or anchor:
             fail(failures, path, "router row must link one immediate child", number)
@@ -1798,9 +1945,10 @@ def check_routes(failures, path, expected, *, section_name=None):
 
 def check_catalog(failures, branch, leaves):
     path = branch.wiki / "catalog.md"
+    markdown = scan_markdown(read(path))
     targets = Counter()
-    for number, row in require_table(failures, path, ["Page", "Scope", "Query terms"], 240):
-        link = exact_link_match(row[0])
+    for number, _ in require_table(failures, path, ["Page", "Scope", "Query terms"], 240):
+        link = exact_link_match(markdown, *markdown.table_spans[number][0])
         target, anchor = resolve_link(path, link.destination) if link else (None, "")
         if target not in leaves or anchor:
             fail(failures, path, "catalog row must link a branch leaf", number)
@@ -1812,14 +1960,19 @@ def check_catalog(failures, branch, leaves):
 
 
 def check_neighbors(failures, path, branch, parent):
-    body = section(scan_markdown(read(path)), "See Also")
-    lines = body.splitlines()
+    markdown = scan_markdown(read(path))
+    start, end = section_span(markdown, "See Also") or (0, 0)
+    body = markdown.structure[start:end]
+    start += len(body) - len(body.lstrip())
+    lines = body.strip().splitlines(keepends=True)
     if not 1 <= len(lines) <= 6:
         fail(failures, path, "See Also needs one to six typed neighbor bullets")
     seen = set()
-    for line in lines:
+    for raw_line in lines:
+        line = raw_line.rstrip("\r\n")
         item = re.fullmatch(rf"- (?:{NEIGHBOR_TYPES}): (.+)", line)
-        match = exact_link_match(item[1]) if item else None
+        match = exact_link_match(markdown, start + item.start(1), start + item.end(1)) if item else None
+        start += len(raw_line)
         target, _ = resolve_link(path, match.destination) if match else (None, "")
         if target is None or target in {parent, path} or target in seen or target not in {
             branch.wiki / name for name in branch.pages
@@ -1830,19 +1983,20 @@ def check_neighbors(failures, path, branch, parent):
 
 def check_glossary(failures, branch):
     path = branch.wiki / "glossary.md"
+    markdown = scan_markdown(read(path))
     terms = set()
     for number, (term, meaning) in require_table(failures, path, ["Term", "Meaning"], 450):
         key = term.strip("`").casefold()
         if not key or key in terms:
             fail(failures, path, f"duplicate or empty glossary term: {term}", number)
         terms.add(key)
-        found = clickable_cell_links(meaning)
+        found = links_in_span(markdown, *markdown.table_spans[number][1])
         external = re.match(r"(?:External|Background)\b", meaning) and not found
         owner = resolve_link(path, found[0].destination)[0] if len(found) == 1 else None
         if size(meaning) > 180 or (owner not in branch.leaves and not external):
             fail(failures, path, "meaning needs one defining leaf or an external/background label and at most 180 bytes", number)
     if not terms or any(
-        level == 2 and title == "Sources" for level, title, _, _ in scan_markdown(read(path)).headings
+        level == 2 and title == "Sources" for level, title, _, _ in markdown.headings
     ):
         fail(failures, path, "glossary needs terms and must omit Sources")
     check_neighbors(failures, path, branch, None)
@@ -1853,7 +2007,7 @@ def check_leaf(failures, path, branch, publication, files):
     parent = path.parent / "index.md"
     if parent not in files:
         fail(failures, path, "leaf requires a governed parent router file")
-    check_preamble(failures, path, parent, "|".join(sorted(PAGE_STATUSES)))
+    status = check_preamble(failures, path, parent, PAGE_STATUSES)
     markdown = scan_markdown(raw)
     headings = [title for level, title, _, _ in markdown.headings if level == 2]
     sections = {name: section_span(markdown, name) for name in LEAF_SECTIONS}
@@ -1874,8 +2028,7 @@ def check_leaf(failures, path, branch, publication, files):
         if any(size(markdown.content(raw, left, right)) > 6_000
                for left, right in zip(starts, starts[1:])):
             fail(failures, path, "Detail chunk exceeds 6,000 UTF-8 bytes")
-    if (branch.namespace and publication == "ready"
-            and re.search(r"^> .+ · Status: provisional\r?$", markdown.structure, re.MULTILINE)):
+    if branch.namespace and publication == "ready" and status == "provisional":
         fail(failures, path, "ready branch contains a provisional leaf")
     for header, rows in tables(path):
         if header[0] in APPLICABILITY_HEADER and branch.modes:
@@ -1892,35 +2045,40 @@ def evidence_list(payload):
     return INLINE_LITERAL_RE.findall(payload)
 
 
-def check_claim(failures, path, number, claim, branch, ids):
+def check_claim(failures, path, number, claim, branch, ids) -> bool:
     fields = claim.removeprefix("Claim ").strip().split(" · ")
     if len(fields) != 4:
         fail(failures, path, "claim metadata needs IDs, status, kind, and applicability", number)
-        return
+        return False
     aliases, status, kind, modes = fields
     identifiers = aliases.split(", ")
     applicable = modes.split(", ")
-    if (
-        not all(re.fullmatch(r"[A-Z][A-Z0-9-]*-[0-9]+", item) for item in identifiers)
-        or status not in branch.claim_statuses or kind not in branch.claim_kinds
-        or not set(applicable) <= branch.modes or len(set(applicable)) != len(applicable)
-        or ("Common" in applicable and len(applicable) != 1)
-    ):
+    valid = (
+        all(re.fullmatch(r"[A-Z][A-Z0-9-]*-[0-9]+", item) for item in identifiers)
+        and status in branch.claim_statuses and kind in branch.claim_kinds
+        and set(applicable) <= branch.modes and len(set(applicable)) == len(applicable)
+        and ("Common" not in applicable or len(applicable) == 1)
+    )
+    if not valid:
         fail(failures, path, "unknown claim ID, status, kind, or applicability", number)
     for item in identifiers:
         if item in ids:
             fail(failures, path, f"duplicate Claim ID or alias: {item}", number)
+            valid = False
         ids.add(item)
+    return valid
 
 
 def check_evidence(failures, path, branch, records, owners, *, leaf):
     """Bind occurrence-level evidence and clickable Sources bidirectionally."""
     raw = read(path)
-    raw_lines = raw.splitlines()
     markdown = scan_markdown(raw)
     masked = markdown.structure
     lines = masked.splitlines()
-    link_lines = markdown.link_text.splitlines()
+    offsets = list(accumulate(map(len, masked.splitlines(keepends=True)), initial=0))
+    fields = line_fields(markdown)
+    field_lines = fields.splitlines()
+    block_origins = inline_block_origins(markdown)
     headings = {}
     heading_lines = set()
     for level, title, start, end in markdown.headings:
@@ -1929,7 +2087,7 @@ def check_evidence(failures, path, branch, records, owners, *, leaf):
         headings[first] = (level, title)
         heading_lines.update(range(first, last + 1))
     table_rows = {
-        number: cells
+        number
         for header, rows in tables(path)
         for number, cells in rows
         if len(cells) == len(header)
@@ -1939,22 +2097,30 @@ def check_evidence(failures, path, branch, records, owners, *, leaf):
     links_by_line = defaultdict(list)
     for number, _, _, target, anchor in links(path):
         links_by_line[number].append((target, anchor))
+    other_link_lines = {raw.count("\n", 0, start) + 1 for start in other_link_offsets(markdown)}
     ids = set()
-    in_sources = False
     heading = ""
     active_issue = False
-    for index, (line, visible) in enumerate(zip(lines, link_lines)):
+    prose_start = None
+    joined_claim = False
+    for index, (line, visible) in enumerate(zip(lines, field_lines)):
         number = index + 1
+        origin, next_line = offsets[index:index + 2]
+        claim_above = joined_claim
+        joined_claim = False
+        block_start = block_origins.get(index, origin)
+        if block_start >= origin:
+            prose_start = block_start
+            claim_above = False
         level, title = headings.get(number, (0, ""))
         if level in {1, 2}:
             heading = title if level == 2 else ""
-            in_sources = heading == "Sources"
             active_issue = False
         if level == 3 and not leaf:
             active_issue = bool(re.fullmatch(rf"{branch.issue_prefix}-[0-9]{{4}}", title))
-        if number in heading_lines:
-            continue
-        if in_sources:
+        if heading == "Sources":
+            if number in other_link_lines:
+                fail(failures, path, "Sources needs inline Markdown links", number)
             for target, anchor in links_by_line[number]:
                 if target is None:
                     if not re.match(r"- (?:External|Background) · ", line):
@@ -1966,23 +2132,35 @@ def check_evidence(failures, path, branch, records, owners, *, leaf):
                 else:
                     source_links[member] += 1
             continue
-        if (visible.startswith("Claim ") and not visible.startswith("Claim status:")) or " (Claim " in visible:
+        if number in heading_lines:
+            continue
+        claim_field = visible.startswith("Claim ") and not visible.startswith("Claim status:")
+        evidence_field = visible.startswith("Evidence (")
+        inline_claim = "(Claim " in visible
+        if visible.startswith(("Impact (", "Claim status:")):
+            prose_start = None
+        elif active_issue and not evidence_field and (field := ISSUE_FIELD_START.match(visible)):
+            # The field projection may hide markup immediately after the colon.
+            # Keep the complete markup when inspecting the original text.
+            prose_start = origin + field.end() if field["name"] in ISSUE_ASSERTION_FIELDS else None
+        if claim_field or evidence_field:
+            supported = (prose_start is not None and index > 0 and bool(lines[index - 1].strip())
+                         and has_visible_statement(masked[prose_start:origin]))
+            prose_start = next_line
+        if claim_field or inline_claim:
             if not leaf or not branch.namespace:
                 fail(failures, path, "claim metadata is admitted on namespaced leaves", number)
-            elif visible.startswith("Claim "):
-                check_claim(failures, path, number, line, branch, ids)
-                previous = lines[index - 1] if index else ""
-                if (not previous.strip() or number - 1 in heading_lines
-                        or previous.startswith(("#", ">", "Claim ", "Evidence ("))
-                        or index + 1 >= len(lines) or not link_lines[index + 1].startswith("Evidence (")):
+            elif claim_field:
+                valid = check_claim(failures, path, number, line, branch, ids)
+                adjacent = index + 1 < len(lines) and field_lines[index + 1].startswith("Evidence (")
+                joined_claim = valid and supported and adjacent
+                if not supported or not adjacent:
                     fail(failures, path, "claim metadata must join the statement and its evidence", number)
         payloads = []
-        if visible.startswith("Evidence ("):
+        if evidence_field:
             match = re.fullmatch(r"Evidence \(([^)]+)\): (.+)", line)
-            previous = lines[index - 1] if index else ""
             if (match is None or match[1] not in EVIDENCE_ROLES
-                    or not previous.strip() or number - 1 in heading_lines or number in markdown.table_lines
-                    or previous.startswith(("#", ">", "Evidence (", "Impact ("))
+                    or not (supported or claim_above) or number in markdown.table_lines
                     or (not leaf and not active_issue)):
                 fail(failures, path, "evidence needs a known role beside a supported occurrence", number)
             elif leaf and heading not in {"Summary", "Detail"}:
@@ -1996,24 +2174,38 @@ def check_evidence(failures, path, branch, records, owners, *, leaf):
                     or (leaf and heading not in {"Summary", "Detail"})):
                 fail(failures, path, "inline evidence belongs in the claim's table cell", number)
             else:
-                spans = table_cell_spans(raw_lines[index])
-                for cell, (left, right) in zip(table_rows[number], spans):
-                    shown = visible[left:right]
-                    if "(Ev:" not in shown and " (Claim " not in shown:
+                for left, right in markdown.table_spans[number]:
+                    cell = masked[left:right]
+                    shown = fields[left:right]
+                    start = shown.find("(Ev:")
+                    if start < 0:
+                        if "(Claim " in shown:
+                            fail(failures, path, "inline claim metadata needs evidence in the same cell", number)
                         continue
-                    ev = re.fullmatch(r"(.+?) \(Ev: (.+)\)", cell)
-                    if ev and shown.count("(Ev:") == 1:
-                        payloads.append(ev[2])
-                        if size(f"(Ev: {ev[2]})") > 300:
-                            fail(failures, path, "inline evidence exceeds 300 UTF-8 bytes", number)
-                    elif "(Ev:" in shown:
-                        fail(failures, path, "malformed inline evidence", number)
-                    metadata = re.search(r" \((Claim [^)]+)\)$", ev[1] if ev else cell)
-                    if metadata and leaf and branch.namespace:
-                        check_claim(failures, path, number, metadata[1], branch, ids)
-                    elif " (Claim " in cell:
+                    ev = re.fullmatch(r"\(Ev: (.+)\)", cell[start:].rstrip())
+                    metadata = re.search(r"(?<!\S)\((Claim [^)]+)\)$", shown[:start - 1]) if start else None
+                    if "(Claim " in shown and (metadata is None or shown.count("(Claim ") != 1):
                         fail(failures, path, "inline claim metadata needs evidence in the same cell", number)
-        elif " (Claim " in visible:
+                        continue
+                    statement_end = metadata.start() if metadata else start
+                    statement = remove_regions(masked, left, left + statement_end, markdown.table_pipe_escapes)
+                    if (not ev or not cell[:start].endswith(" ") or shown.count("(Ev:") != 1
+                            or not has_visible_statement(statement)):
+                        fail(failures, path, "malformed inline evidence", number)
+                        continue
+                    if metadata:
+                        if not leaf or not branch.namespace:
+                            continue
+                        claim = cell[metadata.start(1):metadata.end(1)]
+                        if not check_claim(failures, path, number, claim, branch, ids):
+                            continue
+                    payload_start, payload_end = ev.span(1)
+                    tag_start = left + start
+                    payloads.append(remove_regions(masked, tag_start + payload_start, tag_start + payload_end,
+                                                   markdown.table_pipe_escapes))
+                    if size(ev[0]) > 300:
+                        fail(failures, path, "inline evidence exceeds 300 UTF-8 bytes", number)
+        elif inline_claim:
             fail(failures, path, "inline claim metadata needs evidence in the same cell", number)
         for payload in payloads:
             locators = evidence_list(payload)
@@ -2043,7 +2235,7 @@ def check_evidence(failures, path, branch, records, owners, *, leaf):
         for member in sorted(linked_sources - source_links.keys() - cites):
             fail(failures, path, f"domain link has no typed occurrence for that exact file: {member}")
     if any(records[owners[member]].status == "frozen-historical" for member in cites):
-        if "Status: confirmed" in read(path).split("\n", 5)[2] and "Historical provenance:" not in "\n".join(lines):
+        if preamble_status(raw.splitlines()) == "confirmed" and "Historical provenance:" not in "\n".join(lines):
             fail(failures, path, "confirmed page must label historical source provenance")
     return cites & source_links.keys()
 
@@ -2067,12 +2259,14 @@ def link_scope_text(raw, markdown):
         yield line, decode_link_markup(link.destination)
         if link.title is not None:
             left, right = link.title
-            yield raw.count("\n", 0, left) + 1, decode_link_markup(raw[left + 1:right - 1])
+            title = remove_regions(raw, left + 1, right - 1, markdown.table_pipe_escapes)
+            yield raw.count("\n", 0, left) + 1, decode_link_markup(title)
         if link.image:
-            label, _ = displayed_inline(raw[link.label_start:link.label_end])
+            image_label = remove_regions(raw, link.label_start, link.label_end, markdown.table_pipe_escapes)
+            label, _ = displayed_inline(image_label)
             yield line, label
-    for line, _, value in html_attributes(raw):
-        yield line, value
+    for start, _, value in html_attributes(markdown):
+        yield raw.count("\n", 0, start) + 1, value
 
 
 def check_scope(failures, path, branch, graph, owners, identifiers):
@@ -2108,18 +2302,21 @@ def check_scope(failures, path, branch, graph, owners, identifiers):
         for identifier in sorted(unknown_attributes):
             fail(failures, path, f"unknown manifest identifier: {identifier}", number)
         unknown_displayed.difference_update(unknown_attributes)
-    for number, line in enumerate(markdown.scope.splitlines(), 1):
+    scope = remove_regions(markdown.scope, 0, len(raw), markdown.table_pipe_escapes)
+    field_text = line_fields(markdown)
+    lines = zip(scope.splitlines(), field_text.splitlines())
+    for number, (line, fields) in enumerate(lines, 1):
         if sibling_pattern.search(line):
             fail(failures, path, "sibling source path outside evidence scope", number)
             saw_sibling_path = True
-        if line.startswith("Impact ("):
+        if fields.startswith("Impact ("):
             note = re.fullmatch(r"Impact \(([^)]+)\): (.+)", line)
             if note is None or note[1] not in identifiers or len(note[2].split()) < 3:
                 fail(failures, path, "impact note needs a registered ID and a named operation or limit", number)
         for literal in INLINE_LITERAL_RE.findall(line):
             if LOCATOR_RE.fullmatch(literal):
                 if (path not in branch.leaves and path != branch.wiki / "contradictions.md"
-                        or not line.startswith("Evidence (") and "(Ev:" not in line):
+                        or not fields.startswith("Evidence (") and "(Ev:" not in fields):
                     fail(failures, path, "typed locator must occur in an evidence tag", number)
                 continue
             target = literal_local_target(path, literal)
@@ -2135,6 +2332,12 @@ def check_scope(failures, path, branch, graph, owners, identifiers):
 
 CONFLICT_COLUMNS = ["ID", "Claim status", "Affected pages", "Summary"]
 FINDING_COLUMNS = ["ID", "Kind", "Disposition", "Affected pages", "Summary"]
+ISSUE_FIELD_START = re.compile(
+    r"^(?P<name>Kind|Disposition|Affected pages|Safe wording|Impact(?: \([^\r\n)]+\))?|"
+    r"Authority decision|Trigger|Resolution check|Evidence \([^\r\n)]+\)):",
+    re.MULTILINE,
+)
+ISSUE_ASSERTION_FIELDS = {"Safe wording", "Authority decision"}
 MARKER = re.compile(rf"Claim status: (stale|contested|unresolved); (contradiction|finding): ({ISSUE})\.")
 RETIRED_ISSUES = {
     "CONTR": {2},
@@ -2143,8 +2346,7 @@ RETIRED_ISSUES = {
 }
 
 
-def issue_targets(failures, path, text, leaves):
-    matches = clickable_cell_links(text)
+def issue_targets(failures, path, matches, leaves):
     resolved = [resolve_link(path, link.destination) for link in matches]
     targets = {target for target, anchor in resolved if not anchor and target in leaves}
     if not targets or len(targets) != len(resolved):
@@ -2154,9 +2356,16 @@ def issue_targets(failures, path, text, leaves):
 
 def check_issues(failures, branch, leaves):
     path = branch.wiki / "contradictions.md"
-    markdown = scan_markdown(read(path))
-    text = markdown.structure
-    visible = markdown.link_text
+    raw = read(path)
+    markdown = scan_markdown(raw)
+    visible = line_fields(markdown)
+    other_links = other_link_offsets(markdown)
+
+    def affected_links(start, end, number):
+        if any(start <= offset < end for offset in other_links):
+            fail(failures, path, "affected pages need inline Markdown links", number)
+        return links_in_span(markdown, start, end)
+
     anchor_counts = Counter(map(heading_slug, markdown.anchor_titles))
     headings = [heading for heading in markdown.headings if heading[0] <= 3]
     sections = {}
@@ -2171,11 +2380,13 @@ def check_issues(failures, branch, leaves):
             fail(failures, path, f"duplicate issue subsection: {title}")
         if anchor_counts[slug(title)] != 1:
             fail(failures, path, f"{title} needs a unique issue heading anchor")
-        following = headings[index + 1][2] if index + 1 < len(headings) else len(text)
-        sections[title] = (parent, visible[end:following])
+        following = headings[index + 1][2] if index + 1 < len(headings) else len(raw)
+        sections[title] = (parent, end, following)
     active = {}
+    required_details = {"Safe wording", "Impact", "Trigger", "Resolution check"}
     for finding, columns in ((False, CONFLICT_COLUMNS), (True, FINDING_COLUMNS)):
         section_name = "Open Findings" if finding else "Register"
+        affected_column = columns.index("Affected pages")
         for number, row in require_table(failures, path, columns, 220, section_name=section_name):
             identifier = row[0].strip("`")
             if row[0] != f"`{identifier}`" or not re.fullmatch(rf"{branch.issue_prefix}-[0-9]{{4}}", identifier):
@@ -2183,24 +2394,40 @@ def check_issues(failures, branch, leaves):
                 continue
             if identifier in active:
                 fail(failures, path, f"duplicate active issue: {identifier}", number)
-            parent, body = sections.get(identifier, ("", ""))
+            parent, body_start, body_end = sections.get(identifier, ("", 0, 0))
             if parent != section_name:
                 fail(failures, path, f"{identifier} subsection must be in {section_name}")
-            kind = re.findall(r"^Kind: (.+)$", body, re.MULTILINE)
-            disposition = re.findall(r"^Disposition: (.+)$", body, re.MULTILINE)
-            full_set = re.findall(r"^Affected pages: (.+)$", body, re.MULTILINE)
-            if not all(re.search(rf"^{label}: .+", body, re.MULTILINE)
-                       for label in ("Safe wording", "Impact", "Trigger", "Resolution check")):
+            prefixes = list(ISSUE_FIELD_START.finditer(visible, body_start, body_end))
+            values = defaultdict(list)
+            for index, prefix in enumerate(prefixes):
+                start = prefix.end()
+                following = prefixes[index + 1].start() if index + 1 < len(prefixes) else body_end
+                block_end = next(
+                    (right for left, right in markdown.inline_spans if left <= prefix.start() < right), start,
+                )
+                values[prefix["name"]].append((start, min(block_end, following)))
+            kind = [markdown.structure[left:right].strip() for left, right in values["Kind"]]
+            disposition = [markdown.structure[left:right].strip() for left, right in values["Disposition"]]
+            details = {
+                name for name in required_details | {"Authority decision"}
+                if any(has_visible_statement(markdown.structure[left:right]) for left, right in values[name])
+            }
+            if not required_details <= details:
                 fail(failures, path, f"{identifier} lacks issue details")
             if len(kind) != 1 or len(disposition) != 1 or disposition[0] not in {"open", "accepted"}:
                 fail(failures, path, f"{identifier} needs one valid kind and disposition")
-            affected = issue_targets(failures, path, full_set[0], leaves) if len(full_set) == 1 else set()
+            affected = set()
+            if len(values["Affected pages"]) == 1:
+                (field_start, field_end), = values["Affected pages"]
+                field_line = raw.count("\n", 0, field_start) + 1
+                affected = issue_targets(failures, path, affected_links(field_start, field_end, field_line), leaves)
             if not affected:
                 fail(failures, path, f"{identifier} lacks its complete affected-page set")
-            row_targets = row[3] if finding else row[2]
-            shortcut = exact_link_match(row_targets)
+            left, right = markdown.table_spans[number][affected_column]
+            row_links = affected_links(left, right, number)
+            shortcut = exact_link_match(markdown, left, right)
             if shortcut is None or resolve_link(path, shortcut.destination) != (path, slug(identifier)):
-                if affected != issue_targets(failures, path, row_targets, leaves):
+                if affected != issue_targets(failures, path, row_links, leaves):
                     fail(failures, path, f"{identifier} row and subsection affected pages differ")
             if finding:
                 if row[1] not in FINDING_KINDS or kind != [row[1]] or disposition != [row[2]]:
@@ -2208,10 +2435,10 @@ def check_issues(failures, branch, leaves):
                 status, marker_type = "unresolved", "finding"
             else:
                 if (row[1] not in {"stale", "contested"} or kind not in [["contradiction"], ["mismatch"]]
-                        or not re.search(r"^Authority decision: .+", body, re.MULTILINE)):
+                        or "Authority decision" not in details):
                     fail(failures, path, f"{identifier} contradiction needs claim status, kind, and authority decision")
                 status, marker_type = row[1], "contradiction"
-            if not re.search(r"^Evidence \(", body, re.MULTILINE):
+            if not any(name.startswith("Evidence (") for name in values):
                 fail(failures, path, f"{identifier} needs exact typed evidence")
             active[identifier] = (status, marker_type, affected)
     for identifier in sorted(sections.keys() - active.keys()):
@@ -2220,7 +2447,7 @@ def check_issues(failures, branch, leaves):
     retired = set()
     for label in ("Retired IDs", "Reserved IDs"):
         prefix = f"{label}: "
-        lines = [line.removeprefix(prefix) for line, shown in zip(text.splitlines(), visible.splitlines())
+        lines = [line.removeprefix(prefix) for line, shown in zip(markdown.structure.splitlines(), visible.splitlines())
                  if shown.startswith(prefix)]
         if len(lines) != 1:
             fail(failures, path, f"missing or duplicate {label} list")
@@ -2245,8 +2472,9 @@ def check_issues(failures, branch, leaves):
 
 def check_issue_backlinks(failures, path, leaves, active):
     for page in sorted(leaves):
-        markdown = scan_markdown(read(page))
-        body = markdown.link_text
+        raw = read(page)
+        markdown = scan_markdown(raw)
+        body = line_fields(markdown)
         wanted = {
             identifier: (status, marker)
             for identifier, (status, marker, affected) in active.items() if page in affected
@@ -2269,8 +2497,7 @@ def check_issue_backlinks(failures, path, leaves, active):
                 fail(failures, page, f"expected one marker and exact issue backlink: {identifier}")
         for anchor in sorted((backlinks.keys() | html_backlinks) - {slug(identifier) for identifier in wanted}):
             fail(failures, page, f"orphan issue backlink: #{anchor}")
-        status_match = re.search(r"^> .+ · Status: (\w+)$", body, re.MULTILINE)
-        status = status_match[1] if status_match else ""
+        status = preamble_status(raw.splitlines())
         conflicts = {identifier: kind for identifier, (kind, marker) in wanted.items() if marker == "contradiction"}
         if status in {"contested", "stale"} and status not in conflicts.values():
             fail(failures, page, f"{status} leaf needs a matching contradiction")
@@ -2315,7 +2542,7 @@ def check_branch(failures, branch, files, graph):
         elif path.name == "index.md":
             parent = root_index if branch.namespace and path != root_index else AGENTS
             marker = publication if path == root_index else None
-            check_preamble(failures, path, parent, "router", marker)
+            check_preamble(failures, path, parent, {"router"}, marker)
             if path == root_index:
                 children = {branch.wiki / name for name in branch.pages
                             if name != "index.md" and (name in branch.support or Path(name).name == "index.md")}
@@ -2361,7 +2588,8 @@ def check_root(failures, publications, graph):
     raw = read(AGENTS)
     if not one_h1(raw) or size(raw) > 4_800:
         fail(failures, AGENTS, "root needs one H1 and at most 4,800 UTF-8 bytes")
-    root_titles = scan_markdown(raw).anchor_titles
+    markdown = scan_markdown(raw)
+    root_titles = markdown.anchor_titles
     if sum(heading_slug(title) == "illinoisgrmhd-knowledge-base" for title in root_titles) != 1:
         fail(failures, AGENTS, "IllinoisGRMHD root route needs a unique heading anchor")
     allowed_policy = {
@@ -2373,9 +2601,9 @@ def check_root(failures, publications, graph):
     expected_names = {branch.tree: branch for branch in publications if publications[branch] == "ready"}
     selector_rows = require_table(failures, AGENTS, SELECTOR, 450, section_name="Branch Selector")
     names = Counter()
-    for number, (name, scope, route) in selector_rows:
+    for number, (name, scope, _) in selector_rows:
         branch = expected_names.get(name)
-        link = exact_link_match(route)
+        link = exact_link_match(markdown, *markdown.table_spans[number][2])
         if branch is None or scope != f"`{name}/**`" or link is None:
             fail(failures, AGENTS, "invalid root selector row or unpublished branch", number)
             continue

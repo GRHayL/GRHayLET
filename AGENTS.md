@@ -7,6 +7,10 @@ leaf and reopen the cited declaration, body, configuration, or observation.
 
 Skip cross-model review unless explicitly requested. Never ask whether to run it.
 
+Never credit AI agents. Never mention LLM use in a commit message, and never
+include an LLM as a coauthor, including in a `Co-authored-by:` trailer. Use
+the configured human identity for Git author and committer metadata.
+
 ## Branch Selector
 
 | Branch | Exclusive evidence scope | Start here |

@@ -30,8 +30,28 @@ The checker decodes entities within visible text spans and link attributes.
 Inline code preserves its literal text. Use forward slashes to separate local
 path components and reserve a trailing slash for directories. The checker
 resolves URL dot segments relative to the repository before filesystem lookup.
-Invalid local Markdown and HTML destinations get a diagnostic at the link or
-image. URLs with schemes or network authorities are external.
+It preserves spaces in parsed Markdown destinations and checks local paths and
+heading fragments in Markdown links, images, and HTML attributes.
+Required fields and table cells use links parsed in their Markdown context.
+The checker applies pipe escapes before parsing table cells and checks
+code literals using those same escapes. Diagnostics use the original
+source positions.
+Use bracketed inline Markdown links throughout Sources and in the affected-page
+fields and cells of issue records. The checker rejects HTML links and
+angle-bracket autolinks there. Line-oriented issue fields, markers, evidence,
+and impact notes use source positions outside quoted passages, Markdown
+links, and complete HTML links within one inline block. The checker carries
+a recheck note's context through soft wraps until the next field or Markdown
+block. Evidence accompanies visible assertion text in the paragraph or
+table cell. A link label can provide that text. Within an issue field, use
+assertions in Safe wording or Authority decision.
+Issue field values start after the colon and can wrap within the same
+Markdown block up to the next field. Kind and Disposition each have one
+controlled value. Required issue details need visible text. The checker
+includes wrapped links when comparing each affected-page list with its
+markers and backlinks. Leaf status checks use the preamble's scope and
+status line.
+URLs with schemes or network authorities are external.
 Convert link reference definitions to inline links. Image descriptions and code
 examples are illustrative. The checker checks literal source paths, displayed
 text, titles, image descriptions, and destinations for branch scope. It checks
