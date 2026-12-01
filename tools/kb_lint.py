@@ -1230,7 +1230,7 @@ def gr_normalize_heading(value: str) -> str:
 
 def gr_doc_headings(path: Path) -> list[str]:
     """Extract admitted Markdown, setext, README, and TeX headings."""
-    text = mask_code(read(path))
+    text = read(path) if path.suffix == ".tex" else mask_code(read(path))
     headings = [match.group(1).strip() for match in re.finditer(r"^#{1,6}\s+(.+?)\s*#*\s*$", text, re.MULTILINE)]
     lines = text.splitlines()
     for index in range(len(lines) - 1):
@@ -1470,7 +1470,7 @@ def check_inventory(failures):
             fail(failures, path, "required KB node missing")
     for path in sorted(actual - expected):
         fail(failures, path, "unexpected file outside exact KB inventory")
-        if "magnetic" in path.name.casefold() and inside(path, WIKI / "grhaylhd"):
+        if "magnetic" in rel(path).casefold() and inside(path, WIKI / "grhaylhd"):
             fail(failures, path, "Magnetics branch forbidden for GRHayLHD")
     for path in sorted(required | (actual & expected)):
         if not local_file(path, ROOT) or path.is_symlink():
@@ -1695,6 +1695,14 @@ CCL_FILES = {
     "configuration.ccl": {"requirement"},
 }
 LOCATOR_RE = re.compile(r"([a-z]+):([^#?]+)#([^#?]+)(?:\?([^#?]+))?")
+
+
+def is_typed_locator(literal: str) -> bool:
+    """Recognize a locator of a supported type, not a URL with a fragment."""
+    match = LOCATOR_RE.fullmatch(literal)
+    return match is not None and match[1] in LOCATOR_KEYS
+
+
 IDENT = r"[A-Za-z_]\w*"
 
 
@@ -2080,12 +2088,8 @@ def check_evidence(failures, path, branch, records, owners, *, leaf):
     field_lines = fields.splitlines()
     block_origins = inline_block_origins(markdown)
     headings = {}
-    heading_lines = set()
-    for level, title, start, end in markdown.headings:
-        first = masked.count("\n", 0, start) + 1
-        last = masked.count("\n", 0, end) + 1
-        headings[first] = (level, title)
-        heading_lines.update(range(first, last + 1))
+    for level, title, start, _ in markdown.headings:
+        headings[masked.count("\n", 0, start) + 1] = (level, title)
     table_rows = {
         number
         for header, rows in tables(path)
@@ -2131,9 +2135,6 @@ def check_evidence(failures, path, branch, records, owners, *, leaf):
                     fail(failures, path, "Sources must link a registered exact file", number)
                 else:
                     source_links[member] += 1
-            continue
-        if number in heading_lines:
-            continue
         claim_field = visible.startswith("Claim ") and not visible.startswith("Claim status:")
         evidence_field = visible.startswith("Evidence (")
         inline_claim = "(Claim " in visible
@@ -2178,6 +2179,9 @@ def check_evidence(failures, path, branch, records, owners, *, leaf):
                     cell = masked[left:right]
                     shown = fields[left:right]
                     start = shown.find("(Ev:")
+                    if any(is_typed_locator(literal)
+                           for literal in INLINE_LITERAL_RE.findall(cell[:start] if start >= 0 else cell)):
+                        fail(failures, path, "typed locator must occur in an evidence tag", number)
                     if start < 0:
                         if "(Claim " in shown:
                             fail(failures, path, "inline claim metadata needs evidence in the same cell", number)
@@ -2227,13 +2231,12 @@ def check_evidence(failures, path, branch, records, owners, *, leaf):
     for member, count in sorted(source_links.items()):
         if count != 1:
             fail(failures, path, f"Sources repeats the same file: {member}")
-    if leaf:
-        local_targets = html_link_targets(path) | {
-            target for _, _, _, target, _ in links(path) if target is not None
-        }
-        linked_sources = {rel(target) for target in local_targets if inside(target, branch.root)}
-        for member in sorted(linked_sources - source_links.keys() - cites):
-            fail(failures, path, f"domain link has no typed occurrence for that exact file: {member}")
+    local_targets = html_link_targets(path) | {
+        target for _, _, _, target, _ in links(path) if target is not None
+    }
+    linked_sources = {rel(target) for target in local_targets if inside(target, branch.root)}
+    for member in sorted(linked_sources - source_links.keys() - cites):
+        fail(failures, path, f"domain link has no typed occurrence for that exact file: {member}")
     if any(records[owners[member]].status == "frozen-historical" for member in cites):
         if preamble_status(raw.splitlines()) == "confirmed" and "Historical provenance:" not in "\n".join(lines):
             fail(failures, path, "confirmed page must label historical source provenance")
@@ -2291,7 +2294,7 @@ def check_scope(failures, path, branch, graph, owners, identifiers):
     sibling_names = {"IllinoisGRMHD", "GRHayLHD", "GRHayLID", "GRHayLHDX", "GRHayLIDX",
                      "NRPyLeakageET", "nrpy", "bns_parfiles"} - {branch.tree}
     sibling_pattern = re.compile(rf"(?<![\w/.])(?:(?:\.\./)+|\./|/)?(?:{'|'.join(sorted(sibling_names))})/[\w/.*?+\[\]-]")
-    reference = re.compile(rf"(?<![\w-])({branch.source_id})(?![\w-])")
+    reference = re.compile(rf"(?<![\w/#-])({branch.source_id})(?![\w-])")
     saw_sibling_path = False
     unknown_displayed = set(reference.findall(markdown.visible_scope)) - identifiers
     for number, value in link_scope_text(raw, markdown):
@@ -2303,18 +2306,27 @@ def check_scope(failures, path, branch, graph, owners, identifiers):
             fail(failures, path, f"unknown manifest identifier: {identifier}", number)
         unknown_displayed.difference_update(unknown_attributes)
     scope = remove_regions(markdown.scope, 0, len(raw), markdown.table_pipe_escapes)
-    field_text = line_fields(markdown)
-    lines = zip(scope.splitlines(), field_text.splitlines())
-    for number, (line, fields) in enumerate(lines, 1):
+    scope_lines = scope.splitlines()
+    field_lines = line_fields(markdown).splitlines()
+    block_origins = inline_block_origins(markdown)
+    for number, (line, fields) in enumerate(zip(scope_lines, field_lines), 1):
         if sibling_pattern.search(line):
             fail(failures, path, "sibling source path outside evidence scope", number)
             saw_sibling_path = True
         if fields.startswith("Impact ("):
-            note = re.fullmatch(r"Impact \(([^)]+)\): (.+)", line)
+            note_lines = [line]
+            origin = block_origins.get(number - 1)
+            for following in range(number, len(scope_lines)):
+                if (origin is None or block_origins.get(following) != origin
+                        or field_lines[following].startswith(("Claim ", "Evidence (", "Impact ("))
+                        or ISSUE_FIELD_START.match(field_lines[following])):
+                    break
+                note_lines.append(scope_lines[following])
+            note = re.fullmatch(r"Impact \(([^)]+)\): (.+)", " ".join(note_lines))
             if note is None or note[1] not in identifiers or len(note[2].split()) < 3:
                 fail(failures, path, "impact note needs a registered ID and a named operation or limit", number)
         for literal in INLINE_LITERAL_RE.findall(line):
-            if LOCATOR_RE.fullmatch(literal):
+            if is_typed_locator(literal):
                 if (path not in branch.leaves and path != branch.wiki / "contradictions.md"
                         or not fields.startswith("Evidence (") and "(Ev:" not in fields):
                     fail(failures, path, "typed locator must occur in an evidence tag", number)
@@ -2438,7 +2450,7 @@ def check_issues(failures, branch, leaves):
                         or "Authority decision" not in details):
                     fail(failures, path, f"{identifier} contradiction needs claim status, kind, and authority decision")
                 status, marker_type = row[1], "contradiction"
-            if not any(name.startswith("Evidence (") for name in values):
+            if not any(name.startswith("Evidence (") for name in values) and "(Ev: " not in visible[body_start:body_end]:
                 fail(failures, path, f"{identifier} needs exact typed evidence")
             active[identifier] = (status, marker_type, affected)
     for identifier in sorted(sections.keys() - active.keys()):

@@ -96,9 +96,13 @@ face velocities; failed calls retain original values. The second, transverse
 reconstruction has no subsequent velocity limiter. Details belong to
 [the HLL induction contribution](../magnetics/induction-and-lorenz-gauge-rhs.md#hll-induction-contribution).
 
+`IllinoisGRMHD_interpolate_metric_to_face` applies `COMPUTE_FCVAL` to lapse,
+shift, and the six spatial-metric components. The shared reconstruction loop
+has no EOS branch.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/interpolate_metric_to_face.c#symbol=IllinoisGRMHD_interpolate_metric_to_face`, `c:IllinoisGRMHD/src/reconstruction_loop.c#symbol=IllinoisGRMHD_reconstruction_loop`
+
 This page makes no untested claim about convergence, thread safety, numerical
 stability, or external GRHayL algorithms.
-Evidence (descriptive behavior): `c:IllinoisGRMHD/src/reconstruction_loop.c#symbol=IllinoisGRMHD_reconstruction_loop`, `c:IllinoisGRMHD/src/interpolate_metric_to_face.c#symbol=IllinoisGRMHD_interpolate_metric_to_face`
 
 The [induction stage](../magnetics/induction-and-lorenz-gauge-rhs.md#hll-induction-contribution)
 consumes reconstructed data from the flux loop. Recheck that handoff when
@@ -108,16 +112,21 @@ the A flux interface, staggered data, or reconstruction phases change.
 
 `IllinoisGRMHD_compute_metric_derivs` initializes a raw derivative carrier with
 lapse, shift, and symmetric covariant spatial-metric derivatives. It never
-passes that tensor to physical-metric inversion. The Tabulated face kernel
-checks each pressure-to-thermal inverse return status before characteristic
-speed/flux calls; a failed reconstructed-state inversion retries with the
-donor cell's density, `Y_e`, pressure, and temperature and aborts only if that
-also fails. The right donor is the current cell; the left donor is the cell
-one point lower in the flux direction. TabulatedEntropy aborts on its first
-inversion failure.
-Hybrid entropy reconstruction reads the thorn proxy; the compiled tabulated
-entropy kernel remains guarded out at startup.
+passes that tensor to physical-metric inversion.
 Evidence (descriptive behavior): `c:IllinoisGRMHD/src/compute_metric_derivs.c#symbol=IllinoisGRMHD_compute_metric_derivs`, `macro:IllinoisGRMHD/src/IllinoisGRMHD.h#name=COMPUTE_DERIV`
+
+The Tabulated face kernel checks each pressure-to-thermal inverse return status
+before characteristic speed/flux calls; a failed reconstructed-state inversion
+retries with the donor cell's density, `Y_e`, pressure, and temperature and
+aborts only if that also fails. The right donor is the current cell; the left
+donor is the cell one point lower in the flux direction. TabulatedEntropy aborts
+on its first inversion failure.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/Tabulated/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_calculate_flux_dir_rhs`, `c:IllinoisGRMHD/src/TabulatedEntropy/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_calculate_flux_dir_rhs`
+
+Hybrid entropy reconstruction reads the thorn proxy; the
+[startup guard](state-and-eos-modes.md#supported-entropy-boundary-and-simple-thermodynamics)
+keeps the compiled tabulated entropy kernel out.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/HybridEntropy/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_entropy_calculate_flux_dir_rhs`
 
 ## Sources
 

@@ -9,7 +9,7 @@ Only `GRHayLID/**` supplies domain evidence. Follow the
 
 GRHayLID owns no private grid-function groups. Its beta request declares
 shared `HydroBase::Y_e[1]` and `HydroBase::temperature[1]` storage.
-The Validation router has one child and retains the ranked proposals anchor.
+The Validation router has one child; that Coverage Gaps leaf keeps the ranked-proposals anchor.
 
 ## State Vocabularies
 

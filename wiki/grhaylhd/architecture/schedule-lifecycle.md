@@ -43,8 +43,8 @@ Claim ARCH-LIFE-05 · declared · schedule-intent · Common
 Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_compute_Tmunu`
 
 `MoL_CalcRHS` declares `GRHayLHD_RHS`, with fluxes after sources. After flux, see the
-[leakage refresh](../integration/hydrobase-velocity-conversion.md#declared-schedule-contexts)
-. See the same leaf for reverse conversion after initial recovery and in analysis.
+[leakage refresh](../integration/hydrobase-velocity-conversion.md#declared-schedule-contexts).
+See the same leaf for reverse conversion after initial recovery and in analysis.
 Claim ARCH-LIFE-06 · declared · schedule-intent · Common
 Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_RHS`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_evaluate_fluxes_rhs`
 

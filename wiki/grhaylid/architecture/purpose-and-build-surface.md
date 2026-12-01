@@ -36,8 +36,8 @@ The configuration declares HDF5.
 Claim PURPOSE-AND-BUILD-SURFACE-03, GRHAYLIB-CONTRACT-03 · declared · cactus-interface · Common
 Evidence (scientific/interface requirement): `ccl:GRHayLID/configuration.ccl#requirement=HDF5`
 
-`SRCS` lists `1D_tests_hydro_data.c`, `1D_tests_magnetic_data.c`, `BetaEquilibrium.c`
-, `ComputeEntropy.c`, `ConstantDensitySphere.c`, `IsotropicGas.c`, and
+`SRCS` lists `1D_tests_hydro_data.c`, `1D_tests_magnetic_data.c`, `BetaEquilibrium.c`,
+`ComputeEntropy.c`, `ConstantDensitySphere.c`, `IsotropicGas.c`, and
 `ParamCheck.c`. The common header is included textually.
 Claim PURPOSE-AND-BUILD-SURFACE-04 · declared · build-surface · Common
 Evidence (descriptive behavior): `build:GRHayLID/src/make.code.defn#field=SRCS`

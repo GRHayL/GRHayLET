@@ -33,7 +33,7 @@ A pattern expands beneath its thorn to tracked regular files. Use an exact path
 for a singleton. Assign each row `Source ID | Path or glob | Provenance class |
 Authority tier | Status | Ingest`. Lifecycle is `living`, `frozen`, or
 `frozen-historical`. Ingest is `registered`, `partial`, or `ingested`.
-Label historical provenance where a confirmed page relies on a
+Add a `Historical provenance:` label where a confirmed page relies on a
 `frozen-historical` source. IllinoisGRMHD's mixed code/build aggregates
 classify `make.code.defn` as build input and C/header members as implementation.
 Both classes use `primary-code`.
@@ -54,7 +54,7 @@ Then use exactly these H2 sections in order.
 | --- | --- |
 | Summary | Principal answer and answer-changing conditions. |
 | Detail | Defining facts, applicability, observations, and specific limits by topic. |
-| Sources | One clickable link per exact cited file. Label separate external references as context. |
+| Sources | One clickable link per exact cited file. Start a separate external reference bullet with `External ·` or `Background ·`. |
 | See Also | One to six distinct nonparent links. Prefer up to three. |
 
 Prefix each neighbor bullet with `Depends on:`, `Implements:`, `Validated by:`,
@@ -138,16 +138,17 @@ and numerical meaning.
 
 Each branch has its own issue register and ID namespace. Use these tables.
 
-- Conflicts use `ID | Claim status | Affected pages | Summary` with `stale`
-  or `contested`.
-- Open Findings uses `ID | Kind | Disposition | Affected pages | Summary`.
+- `## Register` uses `ID | Claim status | Affected pages | Summary` with
+  `stale` or `contested`. Its kinds are `contradiction` and `mismatch`.
+- `## Open Findings` uses `ID | Kind | Disposition | Affected pages | Summary`.
   Kinds are `hazard`, `lifecycle-ambiguity`, `provenance-ambiguity`, and
-  `unresolved-limit`. Disposition is `open` or `accepted`.
+  `unresolved-limit`.
 
 Keep rows within 220 bytes. An affected-pages cell may point to the issue's ID
-subsection for the complete set. That subsection records the active kind,
-disposition, affected pages, evidence, safe wording, impact, trigger, and
-resolution check. Explain current authority for a contradiction.
+subsection for the complete set. That subsection uses the fields `Kind:`,
+`Disposition:` (`open` or `accepted`), `Affected pages:`, `Safe wording:`,
+`Impact:`, `Trigger:`, and `Resolution check:`, plus typed evidence. A Register
+subsection adds `Authority decision:` for current authority.
 
 Each affected leaf carries the exact marker and one link to the issued ID.
 Use `Claim status: stale; contradiction: CONTR-0001.` or the equivalent

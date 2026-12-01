@@ -82,7 +82,7 @@ Parity data are spread across local routines:
 Therefore valid public input supports `none`; partial forced-equatorial code
 and an explicit helper abort are a support limitation, not a contradiction.
 
-The keyword permits `none` . The separate C setup contains dormant parity code and the
+The keyword permits `none`. The separate C setup contains dormant parity code and the
 staggered ghost helper diagnoses equatorial use.
 Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/param.ccl#parameter=Symmetry`, `c:IllinoisGRMHD/src/InitSymBound.c#symbol=IllinoisGRMHD_InitSymBound`, `c:IllinoisGRMHD/src/symmetry_gzs_staggered.c#symbol=IllinoisGRMHD_set_symmetry_gzs_staggered`
 

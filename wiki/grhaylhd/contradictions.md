@@ -50,7 +50,7 @@ Disposition: open
 Affected pages: [Primitive conservative conversion](evolution/primitive-conservative-conversion.md)
 
 All four Prim2Con schedules declare `HydroBase::eps` reads, while none of four visible
-bodies loads `eps[index]` into `prims` ; every body later writes `prims.eps`.
+bodies loads `eps[index]` into `prims`; every body later writes `prims.eps`.
 Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_hybrid_prims_to_conservs`, `c:GRHayLHD/src/Hybrid/prims_to_conservs.c#symbol=GRHayLHD_hybrid_prims_to_conservs`
 
 HybridEntropy declares an `eps` read. Its body omits the indexed load into `prims` and
@@ -108,7 +108,7 @@ Resolution check: Add matching local selectable declaration and statically recon
 Kind: lifecycle-ambiguity
 Disposition: open
 
-Affected pages: [Adm mol tmunu contracts](integration/adm-mol-tmunu-contracts.md), [Parameters and configurations](integration/parameters-and-configurations.md)
+Affected pages: [ADM, MoL, and Tmunu Contracts](integration/adm-mol-tmunu-contracts.md), [Parameters and configurations](integration/parameters-and-configurations.md)
 
 `param.ccl` declares `update_Tmunu` as `STEERABLE=ALWAYS`.
 Evidence (scientific/interface requirement): `ccl:GRHayLHD/param.ccl#parameter=update_Tmunu`

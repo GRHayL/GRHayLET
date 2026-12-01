@@ -30,16 +30,19 @@ Evidence (descriptive behavior): `c:GRHayLHD/src/InitSymBound.c#symbol=GRHayLHD_
 
 ### Source construction
 
-Each source function loops over interior bounds defined by ghost-zone counts.
-It sets density RHS to zero and also sets active entropy/electron-fraction RHS
-to zero. It builds ADM metric and extrinsic curvature from local gridfunctions,
-loads mode primitives with `BU[0..2] = 0`, limits velocity and computes `u0`,
-then obtains metric derivatives in all three directions through
+The Hybrid/Simple source function loops over interior bounds defined by
+ghost-zone counts and sets density RHS to zero. It builds ADM metric and
+extrinsic curvature from local gridfunctions, loads mode primitives with
+`BU[0..2] = 0`, limits velocity and computes `u0`, then obtains metric
+derivatives in all three directions through
 `GRHayLHD_compute_metric_derivs`. Finally it calls
 `ghl_calculate_source_terms` and assigns returned tau and momentum sources.
 Claim EV-RHS-04 · visible-implementation · visible-call-order · Hybrid/Simple
 Evidence (descriptive behavior): `c:GRHayLHD/src/Hybrid/evaluate_sources_rhs.c#symbol=GRHayLHD_hybrid_evaluate_sources_rhs`
 Impact (grhaylhd-variant-c): Recheck source initialization, metric-derivative inputs, and optional zero-source fields in each EOS/entropy body.
+
+The [mode table](#independent-inspection-notes) gives the optional zero sources
+added by the other three bodies.
 
 The separate flux bodies add the [signed conservative divergence](#directional-divergence-by-mode).
 

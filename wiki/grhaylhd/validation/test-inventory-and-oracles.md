@@ -26,7 +26,7 @@ and adjacent artifacts leave current execution and results unverified.
 The
 [shipped Balsara example](../integration/parameters-and-configurations.md#five-configuration-roles)
 has time termination and shares the case name. It has no independent test declaration.
-Evidence (descriptive behavior): `par:GRHayLHD/par/Balsara0.par#parameter=GRHayLib::EOS_type`
+Evidence (descriptive behavior): `par:GRHayLHD/par/Balsara0.par#parameter=Cactus::terminate`, `test:GRHayLHD/test/test.ccl#file`
 
 | Authored input | Configured settings | Output request | Entropy assignment |
 | --- | --- | --- | --- |

@@ -140,9 +140,10 @@ Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#sch
 | Tabulated | Primary placement (Ev: `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_tabulated_prims_to_conservs`) |
 | TabulatedEntropy | Primary placement (Ev: `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_tabulated_entropy_prims_to_conservs`) |
 
-HybridEntropy recovery declares the proxy output without an entry-state read. Both
-Hybrid Prim2Con placements declare velocity reads.
-Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_entropy_conservs_to_prims`, `c:IllinoisGRMHD/src/Hybrid/prims_to_conservs.c#symbol=IllinoisGRMHD_hybrid_prims_to_conservs`
+HybridEntropy recovery declares the proxy output without an entry-state read.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_entropy_conservs_to_prims`
+Both Hybrid Prim2Con placements declare velocity reads.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_prims_to_conservs?occurrence=1`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_prims_to_conservs?occurrence=2`
 
 The A boundary follows the conservative sync alias. The stress-energy operation
 declares reads and writes for the additive destinations.
@@ -154,7 +155,6 @@ See the [HydroBase export placements](../integration/hydrobase-grhaylib-and-tmun
 
 - [interface.ccl](../../IllinoisGRMHD/interface.ccl)
 - [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
-- [prims_to_conservs.c](../../IllinoisGRMHD/src/Hybrid/prims_to_conservs.c)
 - [MoL_registration.c](../../IllinoisGRMHD/src/MoL_registration.c)
 - [sync.c](../../IllinoisGRMHD/src/sync.c)
 

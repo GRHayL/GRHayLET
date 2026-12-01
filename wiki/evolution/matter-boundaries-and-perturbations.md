@@ -73,8 +73,10 @@ here, not by ordinary conversion.
 `IllinoisGRMHD_specify_driver_BCs` registers `none` for HydroBase rho,
 pressure, internal energy, entropy, `Y_e`, and temperature, plus IllinoisGRMHD
 velocity, conservative, `ent_star`, and `Ye_star` fields. Its source comment
-says IllinoisGRMHD handles these manually. Registration is unconditional in
-this file even when a field is unused by the active family.
+says IllinoisGRMHD handles these manually. These registrations are
+unconditional even when a field is unused by the active family. The thorn-owned
+`hybrid_entropy` is registered only when `evolve_entropy` is true and
+`EOS_type` is not `Tabulated`.
 Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/specify_driver_BCs.c#symbol=IllinoisGRMHD_specify_driver_BCs`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_specify_driver_BCs`
 
 ### Perturbation gates and fields

@@ -73,6 +73,6 @@ Use these lookup keys for their original exact file and linked recheck.
 | `illinoisgrmhd-fixture-balsara2` | `illinoisgrmhd-test-companions` | `IllinoisGRMHD/test/Balsara2/Balsara2.par` | [Recheck](../wiki/validation/test-harness-and-oracles.md#file-role-inventory) |
 | `illinoisgrmhd-fixture-balsara3` | `illinoisgrmhd-test-companions` | `IllinoisGRMHD/test/Balsara3/Balsara3.par` | [Recheck](../wiki/validation/test-harness-and-oracles.md#file-role-inventory) |
 | `illinoisgrmhd-fixture-balsara5` | `illinoisgrmhd-test-companions` | `IllinoisGRMHD/test/Balsara5/Balsara5.par` | [Recheck](../wiki/validation/test-harness-and-oracles.md#file-role-inventory) |
-| `illinoisgrmhd-fixture-magnetized-tov` | `illinoisgrmhd-test-companions` | `IllinoisGRMHD/test/magnetizedTOV/magnetizedTOV.par` | [Recheck](../wiki/validation/balsara-and-tov-cases.md#magnetized-tov-shape) |
+| `illinoisgrmhd-fixture-magnetized-tov` | `illinoisgrmhd-test-companions` | `IllinoisGRMHD/test/magnetizedTOV/magnetizedTOV.par` | [Recheck](../wiki/validation/test-harness-and-oracles.md#file-role-inventory) |
 | `illinoisgrmhd-eos-support` | `illinoisgrmhd-common-runtime` | `IllinoisGRMHD/src/check_eos_support.c` | [Recheck](../wiki/evolution/state-and-eos-modes.md#supported-entropy-boundary-and-simple-thermodynamics) |
 | `illinoisgrmhd-outflow` | `illinoisgrmhd-common-runtime` | `IllinoisGRMHD/src/enforce_outflow.c` | [Recheck](../wiki/evolution/matter-boundaries-and-perturbations.md#joint-outflow-constraint) |

@@ -135,10 +135,14 @@ Evidence (descriptive behavior): `c:IllinoisGRMHD/src/compute_Tmunu.c#symbol=Ill
 
 ### Hybrid entropy boundary
 
-Hybrid/Simple recovery uses `IllinoisGRMHD::hybrid_entropy`, not physical
-specific entropy. Its publication sites set HydroBase entropy to NaN to mark
-that diagnostic unavailable; tabulated entropy evolution is rejected at startup.
+HybridEntropy Prim2Con stores the Hybrid/Simple proxy in
+`IllinoisGRMHD::hybrid_entropy` and sets HydroBase entropy to NaN.
 Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/HybridEntropy/prims_to_conservs.c#symbol=IllinoisGRMHD_hybrid_entropy_prims_to_conservs`
+
+Recovery and boundary publication keep the
+[same separation](../evolution/primitive-conservative-conversion.md#defined-carriers-and-entropy-publication),
+and tabulated entropy evolution is
+[rejected at startup](../evolution/state-and-eos-modes.md#supported-entropy-boundary-and-simple-thermodynamics).
 
 ### Configuration boundary
 

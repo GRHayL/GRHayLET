@@ -46,7 +46,7 @@ The interface inherits HydroBase. The
 [scheduled write surface](../architecture/schedule-lifecycle.md#scheduled-operations)
 lists the shared groups. A consumer of `w_lorentz` needs an independently ordered
 producer.
-Evidence (scientific/interface requirement): `ccl:GRHayLID/interface.ccl#implementation=GRHayLID`
+Evidence (scientific/interface requirement): `ccl:GRHayLID/interface.ccl#inherits=GRHayLib, Grid, HydroBase, ADMBase`, `doc:GRHayLID/doc/documentation.tex#section=Standalone beta equilibrium and entropy`
 
 ## Sources
 

@@ -40,8 +40,10 @@ Evidence (descriptive behavior): `c:GRHayLID/src/1D_tests_hydro_data.c#symbol=GR
 
 Simple computes `P/[rho*(Gamma_ppoly[0]-1)]`. Hybrid first obtains cold pressure and
 energy, rejects pressure below cold pressure, and calls the cold-plus-thermal epsilon
-helper. Both diagnose nonfinite epsilon. Helper internals and initialized EOS metadata
-remain external.
+helper. Both diagnose nonfinite epsilon.
+Evidence (descriptive behavior): `c:GRHayLID/src/1D_tests_hydro_data.c#symbol=GRHayLID_1D_tests_hydro_data`
+
+Helper internals and initialized EOS metadata remain external.
 Claim ONE-D-TESTS-HYDRO-04 · out-of-scope · external-behavior · HydroTest1D
 Evidence (descriptive behavior): `c:GRHayLID/src/1D_tests_hydro_data.c#call=ghl_hybrid_compute_epsilon?function=GRHayLID_1D_tests_hydro_data`
 

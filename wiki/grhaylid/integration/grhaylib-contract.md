@@ -31,10 +31,12 @@ cast bridges the representations.
 
 The local beta code uses EOS bounds and atmosphere metadata, and reads the table's Ye
 nodes. Recheck the caller entry guards, final residual check, and root scan together
-when the handle reads or call order changes. Table provenance, interpolation,
-initialized pointers, and ABI remain external.
+when the handle reads or call order changes.
+Evidence (descriptive behavior): `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_BetaEquilibrium`, `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_beta_root`
+
+Table provenance, interpolation, initialized pointers, and ABI remain external.
 Claim GRHAYLIB-CONTRACT-06 · out-of-scope · external-behavior · BetaEquilibrium
-Evidence (descriptive behavior): `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_BetaEquilibrium`, `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_beta_root`, `c:GRHayLID/src/ComputeEntropy.c#symbol=GRHayLID_compute_entropy_tabulated`
+Evidence (descriptive behavior): `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_BetaEquilibrium`
 
 | Operation | Library API |
 | --- | --- |
@@ -48,7 +50,6 @@ Evidence (descriptive behavior): `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayL
 
 - [param.ccl](../../../GRHayLID/param.ccl)
 - [BetaEquilibrium.c](../../../GRHayLID/src/BetaEquilibrium.c)
-- [ComputeEntropy.c](../../../GRHayLID/src/ComputeEntropy.c)
 
 ## See Also
 

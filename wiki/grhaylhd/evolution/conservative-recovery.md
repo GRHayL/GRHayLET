@@ -63,11 +63,13 @@ follow mode.
 
 ### `failure_checker` legend versus write order
 
-The in-body legend records 1 for a nonpositive-density atmosphere reset, 10 for speed
-limiting, 100 for exhausted recovery, 1000 for backup use, 10000 for a tau fix, and
-100000 for a momentum fix. Terminal branches add 100 before the sole final point
-assignment. The four bodies in the mode table determine the actual calculation.
-Evidence (scientific/interface requirement): `ccl:GRHayLHD/interface.ccl#group=failure_checker`
+The Hybrid and HybridEntropy in-body legends record 1 for a nonpositive-density
+atmosphere reset, 10 for speed limiting, 100 for exhausted recovery, 1000 for
+backup use, 10000 for a tau fix, and 100000 for a momentum fix. Their terminal
+branches add 100 before the sole final point assignment.
+Evidence (descriptive behavior): `c:GRHayLHD/src/Hybrid/conservs_to_prims.c#symbol=GRHayLHD_hybrid_conservs_to_prims`, `c:GRHayLHD/src/HybridEntropy/conservs_to_prims.c#symbol=GRHayLHD_hybrid_entropy_conservs_to_prims`
+The Tabulated and TabulatedEntropy bodies carry the same legend and write order.
+Evidence (descriptive behavior): `c:GRHayLHD/src/Tabulated/conservs_to_prims.c#symbol=GRHayLHD_tabulated_conservs_to_prims`, `c:GRHayLHD/src/TabulatedEntropy/conservs_to_prims.c#symbol=GRHayLHD_tabulated_entropy_conservs_to_prims`
 Impact (grhaylhd-variant-c): Recheck each recovery body's terminal marker, publication, regional failure denominator, and legend together.
 
 ### Dormant symmetry group name

@@ -54,7 +54,7 @@ and `GRHayLib::EOS_type=Hybrid`. They enable IllinoisGRMHD staggered A fields
 with `A_b=0.64428596382321`. Example additionally writes
 `Afield_type="Pressure_prescription"`; test wrapper does not explicitly set
 that external parameter.
-Evidence (scientific/interface requirement): `par:IllinoisGRMHD/par/magnetizedTOV.par#parameter=GRHayLib::EOS_type`, `par:IllinoisGRMHD/test/magnetizedTOV.par#parameter=GRHayLib::EOS_type`
+Evidence (descriptive behavior): `par:IllinoisGRMHD/par/magnetizedTOV.par#file`, `par:IllinoisGRMHD/test/magnetizedTOV.par#file`
 
 | Aspect | `par/magnetizedTOV.par` | `test/magnetizedTOV.par` and fixture |
 | --- | --- | --- |

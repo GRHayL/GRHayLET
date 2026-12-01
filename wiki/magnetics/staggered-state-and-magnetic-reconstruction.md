@@ -42,6 +42,7 @@ The routine first calls the manual staggered symmetry helper for each A
 component and `phitilde`, with component-specific parity arrays and staggering
 arguments. Under the publicly selectable `Symmetry=none`, the helper returns
 without filling.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/compute_B_and_Bstagger_from_A.c#symbol=IllinoisGRMHD_compute_B_and_Bstagger_from_A`, `c:IllinoisGRMHD/src/symmetry_gzs_staggered.c#symbol=IllinoisGRMHD_set_symmetry_gzs_staggered`
 
 Its first full-grid loop computes a discrete curl:
 
@@ -62,6 +63,7 @@ neighboring staggered values along its own axis, divided by that local square
 root determinant. Thus centering and undensitization occur together. The
 routine finishes by invoking the symmetry helper for centered and staggered B
 with B-component parity arrays and component staggering.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/compute_B_and_Bstagger_from_A.c#symbol=IllinoisGRMHD_compute_B_and_Bstagger_from_A`
 The header declares the symmetry helper's parity array and staggering arguments.
 Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/IllinoisGRMHD.h#prototype=IllinoisGRMHD_set_symmetry_gzs_staggered`
 See the [local header surface](../architecture/cactus-surface-and-build.md#local-header-surface)
@@ -70,7 +72,6 @@ for the adjacent reconstruction indices.
 The [HydroBase ingress](../integration/hydrobase-grhaylib-and-tmunu.md#hydrobase-ingress)
 defines normalization of imported A before this curl. Recheck that handoff
 when normalization or reconstruction placement changes.
-Evidence (descriptive behavior): `c:IllinoisGRMHD/src/compute_B_and_Bstagger_from_A.c#symbol=IllinoisGRMHD_compute_B_and_Bstagger_from_A`, `c:IllinoisGRMHD/src/symmetry_gzs_staggered.c#symbol=IllinoisGRMHD_set_symmetry_gzs_staggered`
 
 ### Declared invocation points
 
