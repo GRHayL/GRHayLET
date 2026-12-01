@@ -20,10 +20,12 @@ Claim PURPOSE-AND-BUILD-SURFACE-01 · declared · stated-purpose · Common
 Evidence (descriptive behavior): `doc:GRHayLID/README#section=1. Purpose`, `doc:GRHayLID/doc/documentation.tex#section=Introduction`
 
 The interface implements GRHayLID and inherits GRHayLib, Grid, HydroBase, and ADMBase.
-It declares no local gridfunction groups. Local initializers also leave `w_lorentz` to
-its framework owner or another producer.
+It declares no local gridfunction groups.
 Claim PURPOSE-AND-BUILD-SURFACE-02 · declared · cactus-interface · Common
 Evidence (scientific/interface requirement): `ccl:GRHayLID/interface.ccl#implementation=GRHayLID`, `ccl:GRHayLID/interface.ccl#inherits=GRHayLib, Grid, HydroBase, ADMBase`
+
+For the `w_lorentz` consumer requirement, see the
+[producer matrix](../integration/hydrobase-keyword-extensions.md#producer-matrix).
 
 The beta CCL block declares writes to shared primitives. See
 [its separate shared storage request](../initial-data/beta-equilibrium.md#preconditions-and-ordering).

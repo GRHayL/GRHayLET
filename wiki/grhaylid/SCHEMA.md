@@ -24,7 +24,8 @@ Applicability is `BetaEquilibrium`, `Common`, `ConstantDensitySphere`, `Entropy/
 
 ## Page Contract
 
-Leaf statuses are `confirmed`, `provisional`, `contested`, and `stale`.
+Use the shared [leaf](../SCHEMA.md#leaf-contract) and
+[router](../SCHEMA.md#router-contract) preambles.
 Support pages carry the dateless `> Page status: reviewed` marker after review.
 Preserve branch publication separately at the index.
 

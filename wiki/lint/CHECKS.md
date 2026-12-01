@@ -4,7 +4,8 @@
 
 Run `python tools/kb_lint.py` from the repository root. `--all` is an identical
 compatibility alias. Path resolution uses the checker's checkout regardless
-of the current directory. Diagnostics use deterministic path and line order.
+of the current directory. The checker prints each distinct diagnostic once,
+in lexicographic order by the full message.
 
 ## Hard Failures
 

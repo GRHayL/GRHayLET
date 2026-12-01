@@ -46,9 +46,11 @@ digest values, or modification times.
 
 ## Leaf Contract
 
-Use one H1, a blank line, a one-line scope ending in ` · Status: confirmed`
-(or another valid state), and one `> Up:` blockquote linking the topic router.
-Then use exactly these H2 sections in order.
+Start with one H1 and a blank line. On line 3 write `> <scope> · Status: <state>`
+using a state from the [leaf status matrix](#page-status-decision-matrix).
+On line 4 write `> Up: [Parent](index.md)` to link to the topic router.
+Link to the parent only here. Leave one blank line before
+the first of these four H2 sections, in order.
 
 | Section | Contents |
 | --- | --- |
@@ -74,16 +76,25 @@ between blocks and avoid restating a table cell in adjacent prose.
 Keep the root at or below 4,800 UTF-8 bytes with the exact three-column branch
 selector. Each published namespaced branch links one index from the root.
 IllinoisGRMHD links its five topic indexes from the IllinoisGRMHD root section.
-Each index uses one H1, a one-line scope, an Up link, and a
-`Page | Use it for` table with 2–14 children. GRHayLID Validation has one
-child and keeps its existing ranked-proposals route.
+
+Start each index with one H1 and a blank line. On line 3 write
+`> <scope> · Status: router`. On line 4 write `> Up: [Parent](path)` with
+a link to the parent. For IllinoisGRMHD topic indexes and
+namespaced branch roots, the parent is `../../AGENTS.md`. For namespaced
+topic indexes it is `../index.md`. Link to the parent only here.
+A namespaced branch root adds `> Publication: ready` or
+`> Publication: unpublished` directly below Up.
+
+Leave one blank line, then include only the `Page | Use it for` table with
+one row per immediate child. It has 2–14 children except for GRHayLID
+Validation, which has one child and keeps its existing ranked-proposals route.
 
 ## Page Status Decision Matrix
 
-| Status | Use when |
+| Leaf status | Use when |
 | --- | --- |
 | confirmed | The principal answer is supported. One bounded noncentral contradiction may be marked in Detail. |
-| provisional | Evidence for the principal answer is incomplete. |
+| provisional | Evidence for the principal answer is incomplete. A namespaced branch can use this state only while unpublished. |
 | contested | Source disagreement affects the Summary, interface, or multiple central claims. |
 | stale | Unreconciled drift affects the principal claims. |
 
