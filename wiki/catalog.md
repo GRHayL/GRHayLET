@@ -1,34 +1,20 @@
-# IllinoisGRMHD Global Catalog
+# IllinoisGRMHD Catalog
 
-> Exact live-page routing inventory. · Status: confirmed · Last reconciled: 10-04-2026
-
-| Page | Type | One-line answer | Route | Tags | Aliases / Query terms | Status | Last reconciled |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| [Knowledge Base Schema](SCHEMA.md) | governance | Contracts for authority, pages, citations, status, contradictions, and scope. | governance | schema, policy | page contract, source authority, dates, scope guard | confirmed | 07-18-2026 |
-| [Architecture](architecture/index.md) | router | Routes purpose, Cactus/build surface, and lifecycle. | architecture | router | project shape, source layout, build, schedule | router | n/a |
-| [Cactus Surface and Build](architecture/cactus-surface-and-build.md) | leaf | Owns declared CCL/build/header surfaces and evidence limits. | architecture | CCL, build | implements, inherits, aliases, timelevels, make.code.defn, REAL_PRECISION | confirmed | 10-04-2026 |
-| [IllinoisGRMHD Overview](architecture/overview.md) | leaf | Owns purpose, provenance, repository map, and attributed design intent. | architecture | overview, purpose | IllinoisGRMHD, GRMHD, authors, license, repository shape | confirmed | 07-17-2026 |
-| [Schedule Lifecycle](architecture/schedule-lifecycle.md) | leaf | Owns declared phase ordering, MoL registration, handoffs, and sync. | architecture | schedule, MoL | IllinoisGRMHD_RHS, IllinoisGRMHD_Con2Prim, AddToTmunu, sync | confirmed | 10-02-2026 |
-| [Global Catalog](catalog.md) | governance | Exact wiki inventory and query-discovery map. | governance | catalog, routing | global index, aliases, query terms | confirmed | 10-04-2026 |
-| [Contradictions](contradictions.md) | governance | Register for active stale/contested claims and resolution tests. | governance | contradictions | CONTR-0001, CONTR-0002, conflicts, gaps | confirmed | 10-02-2026 |
-| [Evolution](evolution/index.md) | router | Routes state, conversion/recovery, RHS, and matter edges. | evolution | router | EOS modes, Prim2Con, Con2Prim, PPM, Matter_BC | router | n/a |
-| [Con2Prim Recovery and Diagnostics](evolution/con2prim-recovery-and-diagnostics.md) | leaf | Owns recovery ladder, fallbacks, counters, and actual repair encoding. | evolution | recovery, diagnostics | IllinoisGRMHD_Con2Prim, failure_checker, Font1D, atmosphere reset | confirmed | 10-02-2026 |
-| [Matter Boundaries and Perturbations](evolution/matter-boundaries-and-perturbations.md) | leaf | Owns matter BC guards/fills and primitive/conservative perturbations. | evolution | boundaries, perturbations | Matter_BC, random_seed, random_pert, ghost zones | confirmed | 10-02-2026 |
-| [Primitive-Conservative Conversion](evolution/primitive-conservative-conversion.md) | leaf | Owns ordinary Prim2Con and post-recovery conservative recomputation. | evolution | conversion | Prim2Con, prims_to_conservs, rho_star, ent_star, Ye_star | confirmed | 10-02-2026 |
-| [Reconstruction, Fluxes, and Sources](evolution/reconstruction-fluxes-and-sources.md) | leaf | Owns metric sources, PPM reconstruction, HLLE fluxes, and divergence. | evolution | RHS, fluxes | PPM, HLLE, HLL, calculate_fluxes_rhs, source terms | confirmed | 10-02-2026 |
-| [State and EOS Modes](evolution/state-and-eos-modes.md) | leaf | Owns state roles and primary family selection for locally handled EOS/entropy values. | evolution | state, EOS | EOS_type, evolve_entropy, HybridEntropy, TabulatedEntropy, hybrid_entropy | confirmed | 10-02-2026 |
-| [Glossary](glossary.md) | governance | Recurring local terms mapped to exactly one owner page. | governance | glossary | canonical terms, concept owners | confirmed | 10-02-2026 |
-| [Integration](integration/index.md) | router | Routes inherited boundaries, parameters, and migration. | integration | router | HydroBase, GRHayLib, Tmunu, parameters, compatibility | router | n/a |
-| [HydroBase, GRHayLib, and Tmunu Boundary](integration/hydrobase-grhaylib-and-tmunu.md) | leaf | Owns conversion conventions, magnetic rescaling, cadence, and Tmunu writes. | integration | interfaces, coupling | HydroBase, GRHayLib, TmunuBase, Convert_to_HydroBase_every, smallbPoynET | confirmed | 10-02-2026 |
-| [Migration and Backward Compatibility](integration/migration-and-backward-compatibility.md) | leaf | Owns old-to-new mappings and current retained compatibility surfaces. | integration | migration, compatibility | ID_converter_ILGRMHD, old parfiles, ET_2024_11 | confirmed | 10-02-2026 |
-| [Parameters and Runtime Controls](integration/parameters-and-runtime-controls.md) | leaf | Owns local parameter declarations and shared-selector boundaries. | integration | parameters, controls | EOS_type, evolve_entropy, Matter_BC, EM_BC, Convert_to_HydroBase_every | confirmed | 10-02-2026 |
-| [Lint Checks](lint/CHECKS.md) | governance | Exact deterministic checker coverage and manual review boundary. | governance | lint, maintenance | kb_lint.py, --all, hard failures, manual checks | confirmed | 07-19-2026 |
-| [Magnetics](magnetics/index.md) | router | Routes staggered state, induction/gauge RHS, and EM edges. | magnetics | router | Ax, Ay, Az, phitilde, B, EM_BC | router | n/a |
-| [Electromagnetic Boundaries and Symmetry](magnetics/electromagnetic-boundaries-and-symmetry.md) | leaf | Owns EM fills, Driver registrations, parity, and symmetry limits. | magnetics | boundaries, symmetry | EM_BC, Symmetry, equatorial, parity | confirmed | 07-17-2026 |
-| [Induction and Lorenz-Gauge RHS](magnetics/induction-and-lorenz-gauge-rhs.md) | leaf | Owns HLL A-flux, gauge gradients, and `phitilde` RHS. | magnetics | induction, gauge | A_flux_rhs, phitilde_rhs, Lorenz damping | confirmed | 10-02-2026 |
-| [Staggered State and Magnetic Reconstruction](magnetics/staggered-state-and-magnetic-reconstruction.md) | leaf | Owns A/B placement, curl, densitization, centering, and reconstruction. | magnetics | staggering, reconstruction | Ax, phitilde, Bx_stagger, densitized B, constrained transport | confirmed | 07-17-2026 |
-| [Source Map](source-map.md) | governance | Authority and reverse dependencies for every manifest ID. | governance | sources, drift | dependency coverage, changed-source lookup, known gaps | confirmed | 10-04-2026 |
-| [Validation](validation/index.md) | router | Routes harness/oracle facts and shipped case coverage. | validation | router | test.ccl, oracles, Balsara, TOV | router | n/a |
-| [Balsara and TOV Cases](validation/balsara-and-tov-cases.md) | leaf | Owns shipped configuration matrix and visible coverage limits. | validation | cases, coverage | Balsara1, Balsara4, magnetizedTOV, Simple, Hybrid | confirmed | 10-02-2026 |
-| [Test Harness and Oracles](validation/test-harness-and-oracles.md) | leaf | Owns test declarations, tolerances, file roles, and naming gaps. | validation | tests, oracles | test oracle, ABSTOL, RELTOL, NPROCS | confirmed | 10-02-2026 |
-| [Workflows](workflows.md) | governance | Root-first query, registration, reconciliation, and safe verification procedures. | governance | workflow, maintenance | source registration, drift, page changes, safe verification | confirmed | 07-17-2026 |
+| Page | Scope | Query terms |
+| --- | --- | --- |
+| [Cactus Surface and Build](architecture/cactus-surface-and-build.md) | Declared CCL/build/header surfaces and evidence limits. | implements, inherits, aliases, timelevels, make.code.defn, REAL_PRECISION |
+| [IllinoisGRMHD Overview](architecture/overview.md) | Purpose, provenance, repository map, and attributed design intent. | IllinoisGRMHD, GRMHD, authors, license, repository shape |
+| [Schedule Lifecycle](architecture/schedule-lifecycle.md) | Declared phase ordering, MoL registration, handoffs, and sync. | IllinoisGRMHD_RHS, IllinoisGRMHD_Con2Prim, AddToTmunu, sync |
+| [Con2Prim Recovery and Diagnostics](evolution/con2prim-recovery-and-diagnostics.md) | Recovery ladder, fallbacks, counters, and actual repair encoding. | IllinoisGRMHD_Con2Prim, failure_checker, Font1D, atmosphere reset |
+| [Matter Boundaries and Perturbations](evolution/matter-boundaries-and-perturbations.md) | Matter BC guards/fills and primitive/conservative perturbations. | Matter_BC, random_seed, random_pert, ghost zones |
+| [Primitive-Conservative Conversion](evolution/primitive-conservative-conversion.md) | Ordinary Prim2Con and post-recovery conservative recomputation. | Prim2Con, prims_to_conservs, rho_star, ent_star, Ye_star |
+| [Reconstruction, Fluxes, and Sources](evolution/reconstruction-fluxes-and-sources.md) | Metric sources, PPM reconstruction, HLLE fluxes, and divergence. | PPM, HLLE, HLL, calculate_fluxes_rhs, source terms |
+| [State and EOS Modes](evolution/state-and-eos-modes.md) | State roles and primary family selection for locally handled EOS/entropy values. | EOS_type, evolve_entropy, HybridEntropy, TabulatedEntropy, hybrid_entropy |
+| [HydroBase, GRHayLib, and Tmunu Boundary](integration/hydrobase-grhaylib-and-tmunu.md) | Conversion conventions, magnetic rescaling, cadence, and Tmunu. | HydroBase, GRHayLib, TmunuBase, Convert_to_HydroBase_every, smallbPoynET, Tmunu |
+| [Migration and Backward Compatibility](integration/migration-and-backward-compatibility.md) | Old-to-new mappings and current retained compatibility surfaces. | ID_converter_ILGRMHD, old parfiles, ET_2024_11 |
+| [Parameters and Runtime Controls](integration/parameters-and-runtime-controls.md) | Local parameter declarations and shared-selector boundaries. | EOS_type, evolve_entropy, Matter_BC, EM_BC, Convert_to_HydroBase_every |
+| [Electromagnetic Boundaries and Symmetry](magnetics/electromagnetic-boundaries-and-symmetry.md) | EM fills, Driver registrations, parity, and symmetry limits. | EM_BC, Symmetry, equatorial, parity |
+| [Induction and Lorenz-Gauge RHS](magnetics/induction-and-lorenz-gauge-rhs.md) | HLL A-flux, gauge gradients, and `phitilde` RHS. | A_flux_rhs, phitilde_rhs, Lorenz damping |
+| [Staggered State and Magnetic Reconstruction](magnetics/staggered-state-and-magnetic-reconstruction.md) | A/B placement, curl, and centering. | Ax, phitilde, Bx_stagger, densitized B, constrained transport, A/B staggering |
+| [Balsara and TOV Cases](validation/balsara-and-tov-cases.md) | Shipped configuration matrix and visible coverage limits. | Balsara, Balsara1, Balsara4, magnetizedTOV, Simple, Hybrid |
+| [Test Harness and Oracles](validation/test-harness-and-oracles.md) | Test declarations, tolerances, file roles, and naming gaps. | test oracle, ABSTOL, RELTOL, NPROCS |

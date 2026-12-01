@@ -1,10 +1,7 @@
 # GRHayLID Initial Data
 
-> Page status: router · Last reviewed: n/a
+> GRHayLID initial data routes · Status: router
 > Up: [GRHayLID Knowledge Base](../index.md)
-
-Use this branch for selectable initial-data families and for the standalone
-beta-equilibrium and entropy features usable with another initial-data thorn.
 
 | Page | Use it for |
 | --- | --- |

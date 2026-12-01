@@ -1,80 +1,69 @@
 # Purpose and Build Surface
 
-> Page status: reviewed · Last reviewed: 10-02-2026
+> GRHayLID initial-data purpose, shared interface, and build inputs · Status: confirmed
 > Up: [Architecture](index.md)
-
-## Scope and Non-Scope
-
-This page owns the local declarations and visible dataflow described below.
-Only GRHayLID sources are domain evidence. Framework execution, library
-semantics, production-table provenance, and numerical validation remain
-out of scope.
 
 ## Summary
 
-README enumerates Balsara, equilibrium, shock tube, sound-wave velocity
-perturbation, gas, and sphere setups, plus standalone beta/entropy features.
-Interface CCL inherits GRHayLib, Grid, HydroBase, and ADMBase. The manifest
-lists seven C units including ParamCheck.c. No private gridfunction group or
-MoL registration is declared; beta scheduling now declares storage for the
-HydroBase Ye and temperature groups.
+GRHayLID supplies hydrodynamic and magnetic initial-data generators and
+standalone beta-equilibrium and entropy operations. Its local interface uses
+shared fields and has no private gridfunction groups or MoL registration.
 
-## Mode Applicability
+## Detail
 
-| Applicability | Local surface |
-| --- | --- |
-| Common | Purpose, seven-unit build surface, double precision, and external state boundaries. |
+### Purpose and interface
 
-## Claim-Evidence
+The README identifies the Balsara, equilibrium, shock tube, and longitudinal sound-wave
+families, gas and sphere setups, and standalone beta and entropy. The guide describes
+both magnetic outputs.
+Claim PURPOSE-AND-BUILD-SURFACE-01 · declared · stated-purpose · Common
+Evidence (descriptive behavior): `doc:GRHayLID/README#section=1. Purpose`, `doc:GRHayLID/doc/documentation.tex#section=Introduction`
 
-| Claim ID | Claim | Status | Evidence | Typed locator |
-| --- | --- | --- | --- | --- |
-| `PURPOSE-AND-BUILD-SURFACE-01` | README states the supported families and explicit normalization/entropy contracts. | declared | Named local source | `doc:GRHayLID/README#section=1. Purpose` |
-| `PURPOSE-AND-BUILD-SURFACE-02` | Interface declares four inherited implementations including ADMBase. | declared | Named local source | `ccl:GRHayLID/interface.ccl#implementation=GRHayLID` |
-| `PURPOSE-AND-BUILD-SURFACE-03` | Configuration declares HDF5. | declared | Named local source | `ccl:GRHayLID/configuration.ccl#requirement=HDF5` |
-| `PURPOSE-AND-BUILD-SURFACE-04` | SRCS lists seven C translation units. | declared | Named local source | `build:GRHayLID/src/make.code.defn#field=SRCS` |
-| `PURPOSE-AND-BUILD-SURFACE-05` | Common header rejects builds without CCTK_REAL_PRECISION_8. | visible-implementation | Named local source | `macro:GRHayLID/src/GRHayLID.h#include=GRHayLib.h` |
-| `PURPOSE-AND-BUILD-SURFACE-06` | Beta is conditional and writes HydroBase fields. | declared | Named local source | `ccl:GRHayLID/schedule.ccl#schedule=GRHayLID_BetaEquilibrium` |
+The interface implements GRHayLID and inherits GRHayLib, Grid, HydroBase, and ADMBase.
+It declares no local gridfunction groups. Local initializers also leave `w_lorentz` to
+its framework owner or another producer.
+Claim PURPOSE-AND-BUILD-SURFACE-02 · declared · cactus-interface · Common
+Evidence (scientific/interface requirement): `ccl:GRHayLID/interface.ccl#implementation=GRHayLID`, `ccl:GRHayLID/interface.ccl#inherits=GRHayLib, Grid, HydroBase, ADMBase`
 
-## Details
+The beta CCL block declares writes to shared primitives. See
+[its separate shared storage request](../initial-data/beta-equilibrium.md#preconditions-and-ordering).
+Claim PURPOSE-AND-BUILD-SURFACE-06 · declared · schedule-intent · BetaEquilibrium
+Evidence (scientific/interface requirement): `ccl:GRHayLID/schedule.ccl#schedule=GRHayLID_BetaEquilibrium`
 
-The compilation units are 1D_tests_hydro_data.c,
-1D_tests_magnetic_data.c, BetaEquilibrium.c, ComputeEntropy.c,
-ConstantDensitySphere.c, IsotropicGas.c, and ParamCheck.c. The header is
-included textually and is not a separate translation unit.
+### Compilation and header surface
 
-ADMBase supplies the metric read by native test routines. The local header
-checks finite identity-metric components, table-state effective bounds,
-active group storage, and the required eight-byte real configuration.
-CHECK_PARAMETER retains the local -1 sentinel convention.
+The configuration declares HDF5.
+Claim PURPOSE-AND-BUILD-SURFACE-03, GRHAYLIB-CONTRACT-03 · declared · cactus-interface · Common
+Evidence (scientific/interface requirement): `ccl:GRHayLID/configuration.ccl#requirement=HDF5`
 
-The thorn declares no private state. Conditional beta STORAGE requests act
-on shared HydroBase fields; absence of a private group does not imply absence
-of local allocation requests. No local body produces w_lorentz.
+`SRCS` lists `1D_tests_hydro_data.c`, `1D_tests_magnetic_data.c`, `BetaEquilibrium.c`
+, `ComputeEntropy.c`, `ConstantDensitySphere.c`, `IsotropicGas.c`, and
+`ParamCheck.c`. The common header is included textually.
+Claim PURPOSE-AND-BUILD-SURFACE-04 · declared · build-surface · Common
+Evidence (descriptive behavior): `build:GRHayLID/src/make.code.defn#field=SRCS`
 
-ThornGuide now describes both magnetic outputs, the actual entropy selector,
-and the locally implemented setup inventory. Resolved historical mismatches
-remain recorded in GID-0002, GID-0003, and GID-0009.
+The common header's `#ifndef CCTK_REAL_PRECISION_8` branch raises a compile-time error.
+It includes `GRHayLib.h`. The declaration and guard leave configured compilation and
+external ABI compatibility open.
+Claim PURPOSE-AND-BUILD-SURFACE-05, GRHAYLIB-CONTRACT-02 · visible-implementation · visible-dataflow · Common
+Evidence (descriptive behavior): `macro:GRHayLID/src/GRHayLID.h#ifndef=CCTK_REAL_PRECISION_8`, `macro:GRHayLID/src/GRHayLID.h#include=GRHayLib.h`
 
-## Caveats
-
-Storage and schedule declarations do not prove allocation or execution.
-Local guards and calls do not establish external error or interpolation
-semantics. No checked-in GRHayLID test/parfile/oracle validates this path.
+The header provides finite identity-metric checks, effective table bounds checks, and
+storage guards. Its `CHECK_PARAMETER` macro reports the local `-1` sentinel. Follow the
+calling routine for subsequent domain checks.
+Evidence (scientific/interface requirement): `macro:GRHayLID/src/GRHayLID.h#name=CHECK_PARAMETER`
 
 ## Sources
 
 - [README](../../../GRHayLID/README)
-- [interface.ccl](../../../GRHayLID/interface.ccl)
 - [configuration.ccl](../../../GRHayLID/configuration.ccl)
-- [make.code.defn](../../../GRHayLID/src/make.code.defn)
-- [GRHayLID.h](../../../GRHayLID/src/GRHayLID.h)
+- [documentation.tex](../../../GRHayLID/doc/documentation.tex)
+- [interface.ccl](../../../GRHayLID/interface.ccl)
 - [schedule.ccl](../../../GRHayLID/schedule.ccl)
+- [GRHayLID.h](../../../GRHayLID/src/GRHayLID.h)
+- [make.code.defn](../../../GRHayLID/src/make.code.defn)
 
-## Related Pages
+## See Also
 
-- [Schedule Lifecycle](schedule-lifecycle.md)
-- [Initial Data](../initial-data/index.md)
-- [GID-0002](../contradictions.md#gid-0002)
-- [GID-0003](../contradictions.md#gid-0003)
-- [GID-0009](../contradictions.md#gid-0009)
+- See also: [Schedule Lifecycle](schedule-lifecycle.md)
+- See also: [Initial Data](../initial-data/index.md)

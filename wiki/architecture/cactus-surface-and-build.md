@@ -1,6 +1,6 @@
 # Cactus Surface and Build
 
-> Status: confirmed · Last reconciled: 10-04-2026
+> IllinoisGRMHD CCL, source manifests, and C header · Status: confirmed
 > Up: [Architecture](index.md)
 
 ## Summary
@@ -15,19 +15,22 @@ a successful or transitively complete build.
 
 ### Thorn and Alias Surface
 
-`configuration.ccl` declares requirements `HDF5 GRHayL`.
+The HDF5 and GRHayL requirement is a single declaration.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/configuration.ccl#requirement=HDF5 GRHayL`
+
 `interface.ccl` declares `implements: IllinoisGRMHD`; inherits `ADMBase`,
 `Tmunubase`, `HydroBase`, and `GRHayLib`; and uses `Symmetry.h` and
 `GRHayLib.h`. It declares used aliases `Driver_SelectVarForBC`,
 `Driver_SelectGroupForBC`, `GetRefinementLevel`, `MoLRegisterEvolved`,
 `MoLRegisterEvolvedGroup`, `MoLRegisterConstrainedGroup`, and
 `MoLRegisterSaveAndRestoreGroup`.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#implementation=IllinoisGRMHD`, `ccl:IllinoisGRMHD/interface.ccl#inherits=ADMBase, Tmunubase, HydroBase, GRHayLib`
 
-Claim evidence:
-- Claim: These are locally declared requirements, inheritance, includes, and aliases; they do not prove availability or behavior of external dependencies.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/configuration.ccl`, `requires`; registered `IllinoisGRMHD/interface.ccl`, `implements`, `inherits`, `USES INCLUDE`, and function declarations
-- Corroboration: registered `IllinoisGRMHD/src/MoL_registration.c`, `IllinoisGRMHD_RegisterVars`, contains local alias call sites
+The interface names two included headers.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#uses-include=Symmetry.h`, `ccl:IllinoisGRMHD/interface.ccl#uses-include=GRHayLib.h`
+
+MoL registration has separate declarations for the prototype and use.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#function-prototype=MoLRegisterEvolved`, `ccl:IllinoisGRMHD/interface.ccl#uses-function=MoLRegisterEvolved`
 
 ### Declared Groups
 
@@ -65,6 +68,9 @@ This page owns names and tags only. Scientific state roles and conditional
 extras belong to [State and EOS Modes](../evolution/state-and-eos-modes.md);
 magnetic placement belongs to [Staggered State and Magnetic Reconstruction](../magnetics/staggered-state-and-magnetic-reconstruction.md).
 
+The declared noncheckpointed entropy proxy has non-Tabulated conditional storage.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#group=hybrid_entropy`, `ccl:IllinoisGRMHD/schedule.ccl#storage=hybrid_entropy`
+
 ### Build Inputs
 
 Common `src/make.code.defn` selects `Hybrid`, `HybridEntropy`, `Tabulated`, and
@@ -75,63 +81,56 @@ Common `src/make.code.defn` selects `Hybrid`, `HybridEntropy`, `Tabulated`, and
 files, `evaluate_phitilde_and_A_gauge_rhs.c`, `InitSymBound.c`,
 `interpolate_metric_to_face.c`, `MoL_registration.c`, `reconstruction_loop.c`,
 `set_gz_symmetries.c`, `symmetry_gzs_staggered.c`, both
-`backward_compatible_*.c` files, `specify_driver_BCs.c`, and `sync.c`. Each
+`backward_compatible_*.c` files, `specify_driver_BCs.c`, and `sync.c`.
+Evidence (descriptive behavior): `build:IllinoisGRMHD/src/make.code.defn#field=SRCS`
+
+Each
 variant's `make.code.defn` lists `calculate_fluxes_rhs.c`,
 `conservs_to_prims.c`, `evaluate_fluxes_rhs.c`, `evaluate_sources_rhs.c`,
 `hydro_outer_boundaries.c`, `perturb_conservatives.c`,
 `perturb_primitives.c`, and `prims_to_conservs.c`.
 
-Claim evidence:
-- Claim: Five checked-in build definitions include common sources plus four eight-file variant families; static inclusion does not prove compilation, linking, or transitive completeness.
-- Role: descriptive behavior
-- Deciding authority: registered `IllinoisGRMHD/src/make.code.defn`, `SUBDIRS` and `SRCS`; four registered variant `make.code.defn` files, `SRCS`
-- Corroboration: registered source aggregates contain every named file; no build was run
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-applicable; distributed=not-applicable; error_path=not-run; options=all five make.code.defn files; date=10-02-2026`
+| Variant | Compile-unit list |
+| --- | --- |
+| Hybrid | Same names under Hybrid (Ev: `build:IllinoisGRMHD/src/Hybrid/make.code.defn#field=SRCS`) |
+| HybridEntropy | Same names under HybridEntropy (Ev: `build:IllinoisGRMHD/src/HybridEntropy/make.code.defn#field=SRCS`) |
+| Tabulated | Same names under Tabulated (Ev: `build:IllinoisGRMHD/src/Tabulated/make.code.defn#field=SRCS`) |
+| TabulatedEntropy | Same names under TabulatedEntropy (Ev: `build:IllinoisGRMHD/src/TabulatedEntropy/make.code.defn#field=SRCS`) |
 
 ### Local Header Surface
 
 `IllinoisGRMHD.h` includes Cactus argument/parameter headers and `GRHayLib.h`.
-It defines reconstruction indices, counter-based perturbation functions, interpolation and
-derivative coefficients/macros, and prototypes for metric face interpolation,
-metric derivatives, staggered symmetry ghost filling, PPM reconstruction loop,
-A-flux RHS, and joint outflow/Lorentz enforcement.
+It defines reconstruction indices and helper signatures for the local face kernels.
+Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/IllinoisGRMHD.h#enum=recon_indices`, `c:IllinoisGRMHD/src/IllinoisGRMHD.h#prototype=IllinoisGRMHD_enforce_outflow`
+
 `IllinoisGRMHD_enforce_outflow` takes GRHayL parameters and metric, three
 coordinate-face signs, and an in/out primitive carrier; its boolean result
 reports whether a velocity satisfying all active face constraints and the
-Lorentz limit was found. The header also stops compilation unless Cactus defines
+Lorentz limit was found.
+Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/enforce_outflow.c#symbol=IllinoisGRMHD_enforce_outflow`
+
+The header stops compilation unless Cactus defines
 `CCTK_REAL_PRECISION_8`; its comment cites GRHayL's double-precision API and
 arrays of `double *` that hold grid-function pointers. These declarations establish
 local helper interfaces, not CCTK-generated symbol availability or external
 implementation semantics.
-
-Claim evidence:
-- Claim: The interface declares a noncheckpointed hybrid_entropy scalar, the common manifest includes both new helpers, and the header exposes joint outflow enforcement and rejects builds without CCTK_REAL_PRECISION_8 by preprocessor error; these are static declarations, not successful Cactus setup.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/interface.ccl`, `hybrid_entropy`; registered `IllinoisGRMHD/src/make.code.defn`, `SRCS`; registered `IllinoisGRMHD/src/IllinoisGRMHD.h`, `IllinoisGRMHD_enforce_outflow` and the `CCTK_REAL_PRECISION_8` guard
-- Corroboration: registered `IllinoisGRMHD/schedule.ccl`, conditional `hybrid_entropy` storage; registered `IllinoisGRMHD/src/enforce_outflow.c`, `IllinoisGRMHD_enforce_outflow`; registered `IllinoisGRMHD/src/Hybrid/evaluate_fluxes_rhs.c`, `IllinoisGRMHD_hybrid_evaluate_fluxes_rhs`, arrays of `double *` holding grid-function pointers
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-run; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=interface, common manifest, local prototype, precision guard; date=10-04-2026`
+Evidence (scientific/interface requirement): `macro:IllinoisGRMHD/src/IllinoisGRMHD.h#ifndef=CCTK_REAL_PRECISION_8`
 
 ## Sources
 
-- [`configuration.ccl`](../../IllinoisGRMHD/configuration.ccl) — `requires`.
-- [`interface.ccl`](../../IllinoisGRMHD/interface.ccl) — thorn, include, group,
-  tag/timelevel, deprecated-group, and function-alias declarations.
-- [`src/make.code.defn`](../../IllinoisGRMHD/src/make.code.defn) — common
-  `SUBDIRS` and `SRCS`.
-- [`Hybrid/make.code.defn`](../../IllinoisGRMHD/src/Hybrid/make.code.defn),
-  [`HybridEntropy/make.code.defn`](../../IllinoisGRMHD/src/HybridEntropy/make.code.defn),
-  [`Tabulated/make.code.defn`](../../IllinoisGRMHD/src/Tabulated/make.code.defn),
-  and [`TabulatedEntropy/make.code.defn`](../../IllinoisGRMHD/src/TabulatedEntropy/make.code.defn)
-  — variant `SRCS`.
-- [`IllinoisGRMHD.h`](../../IllinoisGRMHD/src/IllinoisGRMHD.h) — macros, enum,
-  includes, and helper prototypes.
-- `IllinoisGRMHD/src/enforce_outflow.c` — `IllinoisGRMHD_enforce_outflow`.
+- [configuration.ccl](../../IllinoisGRMHD/configuration.ccl)
+- [interface.ccl](../../IllinoisGRMHD/interface.ccl)
+- [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
+- [src/Hybrid/make.code.defn](../../IllinoisGRMHD/src/Hybrid/make.code.defn)
+- [src/HybridEntropy/make.code.defn](../../IllinoisGRMHD/src/HybridEntropy/make.code.defn)
+- [IllinoisGRMHD.h](../../IllinoisGRMHD/src/IllinoisGRMHD.h)
+- [src/Tabulated/make.code.defn](../../IllinoisGRMHD/src/Tabulated/make.code.defn)
+- [src/TabulatedEntropy/make.code.defn](../../IllinoisGRMHD/src/TabulatedEntropy/make.code.defn)
+- [enforce_outflow.c](../../IllinoisGRMHD/src/enforce_outflow.c)
+- [src/make.code.defn](../../IllinoisGRMHD/src/make.code.defn)
 
 ## See Also
 
-- Parent: [Architecture](index.md)
 - See also: [Schedule Lifecycle](schedule-lifecycle.md)
-- Depends on: [State and EOS Modes](../evolution/state-and-eos-modes.md)
+- See also: [State and EOS Modes](../evolution/state-and-eos-modes.md)
 - See also: [Parameters and Runtime Controls](../integration/parameters-and-runtime-controls.md)

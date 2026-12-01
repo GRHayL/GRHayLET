@@ -1,63 +1,31 @@
 # Coverage Gaps
 
-> Page status: reviewed · Last reviewed: 10-04-2026
+> GRHayLHD missing coverage and evidence proposals · Status: confirmed
 > Up: [Validation](index.md)
-
-## Scope and Non-Scope
-
-This page classifies dimensions not visibly owned by local test declarations,
-authored inputs, or checked-in oracles, then ranks proposed future evidence.
-Absence means “not visibly covered,” never broken or unsupported. Proposals do
-not change tests, source, configurations, or oracles.
 
 ## Summary
 
-Checked-in cases select Simple and Hybrid EOS only, with entropy choice
-unresolved. Oracles cover Balsara density/pressure/native velocity in x and TOV
-density/pressure in x/y/z. No checked-in oracle owns optional state, internal
-conservatives/RHS/fluxes, recovery diagnostics, several lifecycle boundaries,
-or scientific assurance dimensions. Highest-risk proposals target four-mode
-dispatch, cadence/leakage, recovery diagnostics, and Tmunu lifecycle.
+Balsara0 and TOV provide declared comparisons and stored observations.
+The checked-in evidence leaves mode coverage, coupling and lifecycle behavior,
+and numerical convergence open.
 
-## Variant Applicability
-
-| Applicability | Visible gap |
-| --- | --- |
-| Common | No direct oracle ownership for conservatives, RHS, flux temporaries, `failure_checker`, cadence/leakage, Tmunu contribution, restart/timelevels, or long-horizon behavior. |
-| Hybrid/Simple | Existing inputs select Simple/Hybrid, but recovery-failure, fallback, boundary-choice, perturbation, and directional-helper distinctions lack owned observations. |
-| Hybrid/Simple+Entropy | No explicit authored selection or entropy-state oracle. |
-| Tabulated | No explicit authored selection or `Y_e`/temperature/`Ye_star` oracle. |
-| Tabulated+Entropy | No explicit authored selection or combined optional-state oracle. |
-
-## Claim-Evidence
-
-| Claim ID | Claim | Status | Evidence | Typed locator |
-| --- | --- | --- | --- | --- |
-| `VAL-GAP-01` | Authored inputs visibly select Simple and Hybrid but do not explicitly select Tabulated or entropy evolution. | coverage-gap | Both authored EOS assignments plus shared declaration | `par:GRHayLHD/test/Balsara0.par#parameter=GRHayLib::EOS_type` |
-| `VAL-GAP-02` | Eleven checked-in oracles omit direct ownership for optional evolved state and internal conservative/RHS/flux/diagnostic fields. | coverage-gap | Complete oracle inventory | `oracle:GRHayLHD/test/Balsara0/rho.x.asc#file` |
-| `VAL-GAP-03` | Copy matter boundary is explicit in Balsara inputs; no authored input explicitly selects frozen boundary. | coverage-gap | Balsara boundary assignment | `par:GRHayLHD/test/Balsara0.par#parameter=GRHayLHD::Matter_BC` |
-| `VAL-GAP-04` | Local checked-in evidence does not establish configured diagnostic cadence, leakage substage refresh, or consumer timing. | coverage-gap | Leakage schedule boundary | `ccl:GRHayLHD/schedule.ccl#schedule=convert_GRHayLHD_to_HydroBase?context=GRHayLHD_RHS` |
-| `VAL-GAP-05` | Local evidence does not establish serial/parallel RNG behavior or reproducibility. | coverage-gap | RNG macro and perturbation call pattern | `macro:GRHayLHD/src/GRHayLHD.h#name=one_plus_pert` |
-| `VAL-GAP-06` | Two single-tolerance case declarations provide no local multi-resolution convergence or conservation evidence. | coverage-gap | Balsara0 declaration | `test:GRHayLHD/test/test.ccl#case=Balsara0` |
-| `VAL-GAP-07` | Companion and oracle assertions do not establish current-input identity, production, chronology, or a shared provenance chain. | unresolved | Balsara companion/oracle issue | `par:GRHayLHD/test/Balsara0/Balsara0.par#file` |
-
-## Details
+## Detail
 
 ### Visible gap inventory
 
 | Area | What checked-in evidence owns | Not visibly covered |
 | --- | --- | --- |
-| Mode dispatch | Simple Balsara0 and Hybrid TOV assignments; entropy omitted | Explicit HybridEntropy, Tabulated, and TabulatedEntropy selection; `ent_star`, `Ye_star`, `Y_e`, temperature ownership |
-| Internal hydrodynamic state | HydroBase density/pressure and native velocity oracle files | Core conservatives, optional conservatives, every RHS group, flux temporaries, and `failure_checker` |
-| Matter boundaries and symmetry | Copy explicitly selected in Balsara; only `none` locally selectable for symmetry | Explicit frozen/outflow distinction, inflow clipping, six-face behavior, AMR/coarsest-level gates, dormant equatorial branches |
-| Perturbations and RNG | Disabled local defaults and visible perturbation source | Initial/per-recovery perturbation outputs, seed repeatability, serial/parallel RNG behavior, field-by-field magnitude evidence |
-| HydroBase conversion and leakage | Conversion formulas and schedule declarations | Configured diagnostic cadence, unconditional leakage RHS refresh and leakage-active analysis freshness at zero/positive diagnostic intervals, `w_lorentz` warning path, leakage integration |
-| Tmunu | TOV configuration supplies TmunuBase settings; local function visibly adds components | Direct stress-energy observation, contribution ordering, steering transition, registration-error handling |
-| Recovery | TOV config names external Font1D backup; recovery code has diagnostic paths | Forced primary failure/fallback, averaging retries, atmosphere terminal path, NaN screen, `failure_checker` legend/writeback distinction |
+| Mode dispatch | Simple Balsara0 and Hybrid TOV assignments; entropy omitted | Explicit HybridEntropy, Tabulated, and TabulatedEntropy selection; `ent_star`, `Ye_star`, `Y_e`, temperature ownership (Claim VAL-GAP-01 · coverage-gap · shipped-configuration · Common) (Ev: `par:GRHayLHD/test/Balsara0.par#parameter=GRHayLib::EOS_type`, `par:GRHayLHD/test/TOV.par#parameter=GRHayLib::EOS_type`) |
+| Internal hydrodynamic state | HydroBase density/pressure and native velocity oracle files | Core conservatives, optional conservatives, every RHS group, flux temporaries, and `failure_checker` (Claim VAL-GAP-02 · coverage-gap · numeric-observation · Common) (Ev: `oracle:GRHayLHD/test/Balsara0/rho.x.asc#file`, `oracle:GRHayLHD/test/TOV/hydrobase-rho.x.asc#file`) |
+| Matter boundaries and symmetry | Copy explicitly selected in Balsara; only `none` locally selectable for symmetry | Explicit frozen/outflow distinction, inflow clipping, six-face behavior, AMR/coarsest-level gates, dormant equatorial branches (Claim VAL-GAP-03 · coverage-gap · shipped-configuration · Common) (Ev: `par:GRHayLHD/test/Balsara0.par#parameter=GRHayLHD::Matter_BC`, `ccl:GRHayLHD/param.ccl#parameter=Matter_BC`, `par:GRHayLHD/test/TOV.par#file`) |
+| Perturbations and RNG | Disabled local defaults and visible perturbation source | Initial/per-recovery perturbation outputs, seed repeatability, serial/parallel RNG behavior, field-by-field magnitude evidence (Claim VAL-GAP-05 · coverage-gap · visible-formula · Common) (Ev: `macro:GRHayLHD/src/GRHayLHD.h#name=one_plus_pert`) |
+| HydroBase conversion and leakage | Conversion formulas and schedule declarations | Configured diagnostic cadence, unconditional leakage RHS refresh and leakage-active analysis freshness at zero/positive diagnostic intervals, `w_lorentz` warning path, leakage integration (Claim VAL-GAP-04 · coverage-gap · schedule-intent · Common) (Ev: `ccl:GRHayLHD/schedule.ccl#schedule=convert_GRHayLHD_to_HydroBase?context=GRHayLHD_RHS`) |
+| Tmunu | TOV configuration supplies TmunuBase settings; local function visibly adds components | Direct stress-energy observation, contribution ordering, steering transition, registration-error handling (Ev: `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_compute_Tmunu`) |
+| Recovery | TOV config names external Font1D backup; recovery code has diagnostic paths (Ev: `par:GRHayLHD/test/TOV.par#parameter=GRHayLib::con2prim_backup_routines[0]`) | Forced primary failure/fallback, averaging retries, atmosphere terminal path, NaN screen, `failure_checker` legend/writeback distinction |
 | Flux/source helpers | Visible interpolation/derivative formulas and directional calls | Face-helper focused observation, x/y/z directional consistency, source-before-flux runtime ordering |
 | Lifecycle/storage | Interface tags and declared schedules; TOV contains multiple refinement levels | Restart/checkpoint behavior, three-timelevel evolution, synchronization, AMR boundary gating, prolongation behavior |
-| Build/dependency | Local configuration requires HDF5 | Requirement/link behavior under build configurations |
-| Scientific assurance | Two short declared cases and checked-in numeric content | Resolution series, convergence order, conservation budgets, long-term stability, and broader EOS/state ranges |
+| Build/dependency | Local configuration requires HDF5 (Ev: `ccl:GRHayLHD/configuration.ccl#requirement=HDF5`) | Requirement/link behavior under build configurations |
+| Scientific assurance | Two short declared cases and checked-in numeric content | Resolution series, convergence order, conservation budgets, long-term stability, and broader EOS/state ranges (Claim VAL-GAP-06 · coverage-gap · test-declaration · Common) (Ev: `test:GRHayLHD/test/test.ccl#case=Balsara0`, `test:GRHayLHD/test/test.ccl#case=TOV`) |
 
 TOV's multiple configured refinement levels do not by themselves own AMR gate
 behavior: checked-in files do not isolate boundary function entry/skip paths or
@@ -83,43 +51,41 @@ a gap; it does not predict a successful result.
 
 ### Provenance and RNG classification
 
-Balsara oracle headers name one parameter path; Balsara companion names another
-original path and asserts Cactus generation. TOV companion makes analogous
-generation/original-path assertions, while TOV oracle headers contain only a
-generic CarpetIOASCII label. None proves identity with current authored input,
-companion-to-oracle production, artifact chronology, or a shared chain. These
-remain provenance ambiguities [GRH-0009](../contradictions.md#grh-0009) and
-[GRH-0010](../contradictions.md#grh-0010), not inferred lineage.
+Current-input identity, companion-to-oracle production, chronology, and a shared
+provenance chain require records beyond the visible headers.
+Claim VAL-GAP-07 · unresolved · shipped-configuration · Common
+Evidence (descriptive behavior): `par:GRHayLHD/test/Balsara0/Balsara0.par#file`, `par:GRHayLHD/test/TOV/TOV.par#file`, `oracle:GRHayLHD/test/Balsara0/rho.x.asc#file`, `oracle:GRHayLHD/test/TOV/hydrobase-rho.x.asc#file`
 
-RNG source comment asserts `rand()` thread safety, while visible routines seed
-once and call `rand()` inside OpenMP loops. Local evidence neither verifies nor
-refutes runtime semantics. This remains caveat and focused coverage gap, not a
-contradiction.
+Use the
+[test inventory's header distinction](test-inventory-and-oracles.md#provenance-boundary)
+before proposing a provenance comparison.
+Claim status: unresolved; finding: GRH-0009.
+[GRH-0009](../contradictions.md#grh-0009)
+Claim status: unresolved; finding: GRH-0010.
+[GRH-0010](../contradictions.md#grh-0010)
 
-## Caveats
-
-- Gap ranking reflects operational impact of unobserved boundaries, not proof
-  of defects.
-- Proposed configurations may require external thorns, EOS data, framework
-  semantics, instrumentation, or source changes outside this KB task.
-- Checked-in absence can change when files are added; registry and source-map
-  reconciliation must precede status changes.
-- No proposal was implemented, built, or run during KB review.
+The [perturbation RNG boundary](../evolution/perturbations-and-diagnostics.md#rng-and-openmp-review-boundary)
+identifies the visible parallel call pattern. The proposed comparison would
+measure reproducibility in its recorded runtime environment.
 
 ## Sources
 
-- [Test declarations](../../../GRHayLHD/test/test.ccl)
-- [Authored Balsara0 input](../../../GRHayLHD/test/Balsara0.par)
-- [Authored TOV input](../../../GRHayLHD/test/TOV.par)
-- [Schedule declarations](../../../GRHayLHD/schedule.ccl)
-- [Perturbation macro](../../../GRHayLHD/src/GRHayLHD.h)
-- [Balsara0 checked-in artifacts](../../../GRHayLHD/test/Balsara0)
-- [TOV checked-in artifacts](../../../GRHayLHD/test/TOV)
+- [configuration.ccl](../../../GRHayLHD/configuration.ccl)
+- [param.ccl](../../../GRHayLHD/param.ccl)
+- [schedule.ccl](../../../GRHayLHD/schedule.ccl)
+- [GRHayLHD.h](../../../GRHayLHD/src/GRHayLHD.h)
+- [test/Balsara0.par](../../../GRHayLHD/test/Balsara0.par)
+- [test/Balsara0/Balsara0.par](../../../GRHayLHD/test/Balsara0/Balsara0.par)
+- [rho.x.asc](../../../GRHayLHD/test/Balsara0/rho.x.asc)
+- [test/TOV.par](../../../GRHayLHD/test/TOV.par)
+- [test/TOV/TOV.par](../../../GRHayLHD/test/TOV/TOV.par)
+- [hydrobase-rho.x.asc](../../../GRHayLHD/test/TOV/hydrobase-rho.x.asc)
+- [test.ccl](../../../GRHayLHD/test/test.ccl)
 
-## Related Pages
+## See Also
 
-- [Test Inventory and Oracles](test-inventory-and-oracles.md)
-- [EOS and Entropy Variants](../evolution/eos-entropy-variants.md)
-- [Perturbations and Diagnostics](../evolution/perturbations-and-diagnostics.md)
-- [HydroBase Velocity Conversion](../integration/hydrobase-velocity-conversion.md)
-- [ADM, MoL, and Tmunu Contracts](../integration/adm-mol-tmunu-contracts.md)
+- See also: [Test Inventory and Oracles](test-inventory-and-oracles.md)
+- See also: [EOS and Entropy Variants](../evolution/eos-entropy-variants.md)
+- See also: [Perturbations and Diagnostics](../evolution/perturbations-and-diagnostics.md)
+- See also: [HydroBase Velocity Conversion](../integration/hydrobase-velocity-conversion.md)
+- See also: [ADM, MoL, and Tmunu Contracts](../integration/adm-mol-tmunu-contracts.md)

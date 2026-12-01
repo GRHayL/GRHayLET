@@ -1,6 +1,6 @@
 # Schedule Lifecycle
 
-> Status: confirmed · Last reconciled: 10-02-2026
+> IllinoisGRMHD declared ordering, storage, and registration · Status: confirmed
 > Up: [Architecture](index.md)
 
 ## Summary
@@ -44,13 +44,12 @@ therefore do not reach the later `CCTK_ERROR` checks through `ierr`. ADMBase
 lapse, shift, metric, and curvature are save-and-restore groups. Every other
 registration call accumulates its return value into `ierr` before a check.
 
-Claim evidence:
-- Claim: Local code requests these MoL registration classes conditionally, including constrained hybrid_entropy for non-tabulated entropy evolution; the three enabled Tmunu calls do not accumulate their return values into `ierr`, so the local error checks do not test those returned statuses; this does not establish MoL internals or successful registration at runtime.
-- Role: descriptive behavior
-- Deciding authority: registered `IllinoisGRMHD/src/MoL_registration.c`, `IllinoisGRMHD_RegisterVars`
-- Corroboration: registered `IllinoisGRMHD/interface.ccl`, MoL alias declarations; `IllinoisGRMHD/schedule.ccl`, `MoL_Register` entry
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=three Tmunu return statuses inspected-not-run; options=evolve_entropy,tabulated EOS,update_Tmunu branches; date=10-02-2026`
+The MoL entry declares registration and the interface exposes the alias used by the C
+body.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_RegisterVars`, `ccl:IllinoisGRMHD/interface.ccl#uses-function=MoLRegisterEvolved`
+
+The three Tmunu returns are excluded from the local accumulated registration status.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/MoL_registration.c#symbol=IllinoisGRMHD_RegisterVars`
 
 ### Declared Phase Graph
 
@@ -80,18 +79,20 @@ Claim evidence:
    `ID_converter_ILGRMHD` condition declares compatibility storage,
    initialization/data copies, forced conversions, and Hybrid-family handoffs.
 
-Claim evidence:
+The [compatibility sunset discussion](../integration/migration-and-backward-compatibility.md#sunset-statement-versus-release-support)
+separates the present schedule from the unresolved release policy.
 
-- Claim: With NRPyLeakageET active, the RHS conversion declares lapse, shift, spatial metric, native velocity and centered magnetic reads with HydroBase velocity, Lorentz-factor and magnetic writes. Analysis conversion is declared when cadence is positive or leakage is active, before leakage luminosities and named diagnostics. These are declarations, not observed stage freshness or execution.
-- Role: descriptive behavior
-- Deciding authority: registered `IllinoisGRMHD/schedule.ccl`, `convert_IllinoisGRMHD_to_HydroBase` in `IllinoisGRMHD_RHS` and `IllinoisGRMHD_convert_HydroBase_diagnostics` at `CCTK_ANALYSIS`
-- Corroboration: registered `IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c`, `convert_IllinoisGRMHD_to_HydroBase` input accesses and output assignments, and the `IllinoisGRMHD_convert_HydroBase_diagnostics` leakage-active bypass
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=not-applicable; options=leakage-active RHS and positive-cadence-or-leakage analysis branches; date=10-02-2026`
+The initial conversion group and RHS group establish separate lifecycle positions.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_Prim2Con2Prim`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_RHS`
 
-The compatibility branch is subject to
-[`CONTR-0001`](../contradictions.md#contr-0001); current-tree scheduling does
-not establish external release policy.
+The [converters and cadence](../integration/hydrobase-grhaylib-and-tmunu.md#declared-egress-placements)
+and [Tmunu handoff](../integration/hydrobase-grhaylib-and-tmunu.md#tmunu-handoff)
+give the visible destinations and guards. Recheck these consumers when the
+respective exported fields or contribution order changes.
+
+The [recovery family bodies](../evolution/con2prim-recovery-and-diagnostics.md#recovery-ladder-shared-by-all-families)
+show the per-call recovery and recomputation behind the declared recovery bin.
+Impact (illinoisgrmhd-hybrid-entropy): Recheck optional entropy reads, writes, and synchronization against the scheduled recovery handoff.
 
 ### Sync Handoffs
 
@@ -105,26 +106,14 @@ Its local C function body is empty; synchronization is expressed by the CCL
 and hydro-boundary entries add mode-specific `SYNC` lists. These are declared
 handoffs, not observed communication.
 
-Claim evidence:
-- Claim: `IllinoisGRMHD_sync` has an empty C body while its schedule entry carries the conservative/EM `SYNC` declaration; static inspection does not prove synchronization execution.
-- Role: descriptive behavior
-- Deciding authority: registered `IllinoisGRMHD/schedule.ccl`, `IllinoisGRMHD_sync` schedule entry and `SYNC` clause
-- Corroboration: registered `IllinoisGRMHD/src/sync.c`, `IllinoisGRMHD_sync`
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=not-applicable; options=declared sync list; date=07-17-2026`
-
 HybridEntropy recovery requires no incoming proxy value: its first loop writes
 `hybrid_entropy` at every local point before the second loop consumes it, and
 its C2P occurrence declares this field only as output. Both modern and legacy
 Hybrid Prim2Con occurrences declare velocity inputs.
 
-Claim evidence:
-- Claim: HybridEntropy C2P declares hybrid_entropy as output without an entry-state read dependency; both Hybrid Prim2Con occurrences declare their velocity inputs.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/schedule.ccl`, `IllinoisGRMHD_hybrid_entropy_conservs_to_prims` and both `IllinoisGRMHD_hybrid_prims_to_conservs` occurrences
-- Corroboration: registered `IllinoisGRMHD/src/HybridEntropy/conservs_to_prims.c`, `IllinoisGRMHD_hybrid_entropy_conservs_to_prims` first/second loops; registered `IllinoisGRMHD/src/Hybrid/prims_to_conservs.c`, `IllinoisGRMHD_hybrid_prims_to_conservs` velocity loads
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=modern and legacy Prim2Con, HybridEntropy C2P; date=10-02-2026`
+The conservative sync uses an empty local body and declares its sync and alias in
+Con2Prim.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_sync`, `c:IllinoisGRMHD/src/sync.c#symbol=IllinoisGRMHD_sync`
 
 ### Ownership Boundaries
 
@@ -133,29 +122,45 @@ This page owns phase/order and handoff declarations. It does not restate exact
 return rules, magnetic algorithms, or external scheduler semantics. Schedule
 verbs here mean “declares” or “schedules,” never “was observed to execute.”
 
-Claim evidence:
-- Claim: The declared graph orders synchronized initial perturbation before curl and names the registered recovery sync alias; additive arrays and converter fields are declared at their own occurrences.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/schedule.ccl`, `IllinoisGRMHD_perturb_primitives` in `IllinoisGRMHD_Prim2Con2Prim` (after import, before curl); all five variant occurrences in `IllinoisGRMHD_perturb_primitives` with `SYNC: Ax, Ay, Az, phitilde`: `IllinoisGRMHD_hybrid_entropy_perturb_primitives` under Hybrid/Simple with entropy; `IllinoisGRMHD_hybrid_perturb_primitives` under Hybrid/Simple without entropy; `IllinoisGRMHD_tabulated_entropy_perturb_primitives` under Tabulated with entropy; `IllinoisGRMHD_tabulated_perturb_primitives` under Tabulated without entropy; and the second `IllinoisGRMHD_hybrid_perturb_primitives` under `CCTK_IsThornActive("ID_converter_ILGRMHD")` in `Backward compatibility scheduling`; `IllinoisGRMHD_sync` in `IllinoisGRMHD_Con2Prim` as `IllinoisGRMHD_sync_conservatives` and the following `IllinoisGRMHD_A_i_outer_boundaries` occurrence; `IllinoisGRMHD_compute_Tmunu` in `AddToTmunu` (`READS`/`WRITES`); `convert_IllinoisGRMHD_to_HydroBase` in `IllinoisGRMHD_Prim2Con2Prim` and `IllinoisGRMHD_convert_HydroBase_diagnostics` at `CCTK_ANALYSIS` under `Convert_to_HydroBase_every && !CCTK_IsThornActive("ID_converter_ILGRMHD")`; `convert_IllinoisGRMHD_to_HydroBase` in `IllinoisGRMHD_RHS` under active `NRPyLeakageET`; and the second initial converter and analysis-wrapper occurrences under active `ID_converter_ILGRMHD` in `Backward compatibility scheduling` (all converter occurrences: `READS`/`WRITES`).
-- Corroboration: registered `IllinoisGRMHD/src/Hybrid/perturb_primitives.c`, `IllinoisGRMHD_hybrid_perturb_primitives` potential updates; registered `IllinoisGRMHD/src/sync.c`, empty `IllinoisGRMHD_sync` body; registered `IllinoisGRMHD/src/compute_Tmunu.c`, `IllinoisGRMHD_compute_Tmunu` additive destination updates; registered `IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c`, `convert_IllinoisGRMHD_to_HydroBase` field accesses and `IllinoisGRMHD_convert_HydroBase_diagnostics` delegation. These bodies independently support operations/access only. For declared ordering, alias registration, and synchronization, `none available`: these declarations are owned solely by `schedule.ccl`; function bodies do not independently establish schedule order or synchronization execution.
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=local source and declaration inspection; date=10-02-2026`
+The (initial) perturbation group follows import and precedes curl. Each primitive
+perturbation placement declares the A/phi sync.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_perturb_primitives`
+
+| Family | Primitives declaration |
+| --- | --- |
+| Hybrid | Primary placement and compatibility placement (Ev: `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_perturb_primitives?occurrence=1`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_perturb_primitives?occurrence=2`) |
+| HybridEntropy | Primary placement (Ev: `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_entropy_perturb_primitives`) |
+| Tabulated | Primary placement (Ev: `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_tabulated_perturb_primitives`) |
+| TabulatedEntropy | Primary placement (Ev: `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_tabulated_entropy_perturb_primitives`) |
+
+| Family | Prim2Con declaration |
+| --- | --- |
+| Hybrid | Primary placement and compatibility placement (Ev: `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_prims_to_conservs?occurrence=1`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_prims_to_conservs?occurrence=2`) |
+| HybridEntropy | Primary placement (Ev: `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_entropy_prims_to_conservs`) |
+| Tabulated | Primary placement (Ev: `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_tabulated_prims_to_conservs`) |
+| TabulatedEntropy | Primary placement (Ev: `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_tabulated_entropy_prims_to_conservs`) |
+
+HybridEntropy recovery declares the proxy output without an entry-state read. Both
+Hybrid Prim2Con placements declare velocity reads.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_entropy_conservs_to_prims`, `c:IllinoisGRMHD/src/Hybrid/prims_to_conservs.c#symbol=IllinoisGRMHD_hybrid_prims_to_conservs`
+
+The A boundary follows the conservative sync alias. The stress-energy operation
+declares reads and writes for the additive destinations.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_A_i_outer_boundaries`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_compute_Tmunu`
+
+See the [HydroBase export placements](../integration/hydrobase-grhaylib-and-tmunu.md#declared-egress-placements) for converter field sets and modern, leakage, and compatibility guards.
 
 ## Sources
 
-- [`schedule.ccl`](../../IllinoisGRMHD/schedule.ccl) — storage conditions,
-  groups, functions, order constraints, conditional families, and compatibility
-  branch.
-- [`interface.ccl`](../../IllinoisGRMHD/interface.ccl) — declared state and MoL/
-  Driver alias surface used by scheduled routines.
-- [`MoL_registration.c`](../../IllinoisGRMHD/src/MoL_registration.c) —
-  `IllinoisGRMHD_RegisterVars`.
-- [`sync.c`](../../IllinoisGRMHD/src/sync.c) — empty `IllinoisGRMHD_sync` body.
+- [interface.ccl](../../IllinoisGRMHD/interface.ccl)
+- [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
+- [prims_to_conservs.c](../../IllinoisGRMHD/src/Hybrid/prims_to_conservs.c)
+- [MoL_registration.c](../../IllinoisGRMHD/src/MoL_registration.c)
+- [sync.c](../../IllinoisGRMHD/src/sync.c)
 
 ## See Also
 
-- Parent: [Architecture](index.md)
-- Depends on: [State and EOS Modes](../evolution/state-and-eos-modes.md)
+- See also: [State and EOS Modes](../evolution/state-and-eos-modes.md)
 - See also: [Cactus Surface and Build](cactus-surface-and-build.md)
-- Implements: [HydroBase, GRHayLib, and Tmunu](../integration/hydrobase-grhaylib-and-tmunu.md)
+- See also: [HydroBase, GRHayLib, and Tmunu](../integration/hydrobase-grhaylib-and-tmunu.md)
 - See also: [Matter Boundaries and Perturbations](../evolution/matter-boundaries-and-perturbations.md)

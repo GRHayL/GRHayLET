@@ -1,28 +1,15 @@
 # Balsara and TOV Cases
 
-> Status: confirmed · Last reconciled: 10-02-2026
+> IllinoisGRMHD shipped Balsara and magnetized TOV configurations · Status: confirmed
 > Up: [Validation](index.md)
 
 ## Summary
 
-Six example configurations are visible: five named Balsara 1D initial-data
-cases and one magnetized TOV case. Test wrappers exist for all six; active
-`test.ccl` rows and oracle directories cover Balsara1, 2, 3, and 5.
-`magnetizedTOV` has files/oracles but no case-specific declaration. This is configured/file
-coverage only, not executed validation.
-
-Claim evidence:
-
-- Claim: Visible case files explicitly select only Simple and Hybrid EOS,
-  never set `evolve_entropy`, and therefore do not establish effective entropy
-  family or Tabulated execution.
-- Role: generated evidence
-- Deciding authority: `IllinoisGRMHD/par/*.par` and
-  `IllinoisGRMHD/test/**/*.par` fixture roles and selector assignments
-- Corroboration: `IllinoisGRMHD/schedule.ccl` EOS/entropy variant gates;
-  `IllinoisGRMHD/test/test.ccl` supplies only configured test declarations
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-run; tool_version=not-run; backend=not-run; precision=not-run; GPU=not-run; restart=not-run; distributed=not-run; error_path=not-run; options=static case comparison; date=07-17-2026`
+The shipped examples and authored test inputs cover five Balsara cases
+and one magnetized TOV case. The grids, integration settings, and requested
+outputs describe those configuration files. Follow the
+[test inventory](test-harness-and-oracles.md#visible-gaps) for harness coverage
+and its limits.
 
 ## Detail
 
@@ -47,17 +34,15 @@ explicitly sets `EM_BC`, `Convert_to_HydroBase_every`, or `evolve_entropy`.
 
 ### Balsara example/test matrix
 
-| Case | `test.ccl` / oracle state | `par/` example grid and run | `test/` wrapper grid and run | Visible output |
-| --- | --- | --- | --- | --- |
-| Balsara1 | active, `NPROCS 1`; 8 profile oracles | bounds `[-0.5,0.5]^3`; spacing `(1/1600,1/8,1/8)`; RK4; final time `0.4`; output every 1280 | x `[-0.5,0.5]`, y/z `[-0.0025,0.0025]`; cells `20x8x8`; RK2; 10 iterations; output every 10 | `rho`, `press`, `vx/vy/vz`, centered `Bx/By/Bz` along x |
-| Balsara2 | active, `NPROCS 1`; 8 profile oracles | same as Balsara1 | same as Balsara1 | same eight profiles |
-| Balsara3 | active, `NPROCS 1`; 8 profile oracles | same as Balsara1 | same thin grid; RK2; 2 iterations; output every 2 | same eight profiles |
-| Balsara4 | `TEST` block commented; no oracle directory | same as Balsara1; additionally sets `GRHayLib::max_Lorentz_factor=25` | x `[-0.5,0.5]`, y/z `[-0.005,0.005]`; cells `20x16x16`; RK2; 2 iterations; output every 2; same Lorentz setting | configured same eight profiles, but no checked-in `.asc` evidence |
-| Balsara5 | active, `NPROCS 1`; 8 profile oracles | x `[-0.5,0.8]`, y/z `[-0.5,0.5]`; same spacing; RK4; final time `0.55`; output every 1760 | same thin grid as Balsara1; RK2; 10 iterations; output every 10 | same eight profiles |
+| Case | Shipped grid and run | Authored test input | Configured output |
+| --- | --- | --- | --- |
+| Balsara1 | bounds `[-0.5,0.5]^3`; spacing `(1/1600,1/8,1/8)`; RK4; final time `0.4`; output every 1280 (Ev: `par:IllinoisGRMHD/par/Balsara1.par#file`) | x `[-0.5,0.5]`, y/z `[-0.0025,0.0025]`; cells `20x8x8`; RK2; 10 iterations; output every 10 (Ev: `par:IllinoisGRMHD/test/Balsara1.par#file`) | `rho`, `press`, `vx/vy/vz`, centered `Bx/By/Bz` along x |
+| Balsara2 | same as Balsara1 (Ev: `par:IllinoisGRMHD/par/Balsara2.par#file`) | same as Balsara1 (Ev: `par:IllinoisGRMHD/test/Balsara2.par#file`) | same eight profiles |
+| Balsara3 | same as Balsara1 (Ev: `par:IllinoisGRMHD/par/Balsara3.par#file`) | same thin grid; RK2; 2 iterations; output every 2 (Ev: `par:IllinoisGRMHD/test/Balsara3.par#file`) | same eight profiles |
+| Balsara4 | same as Balsara1; additionally sets `GRHayLib::max_Lorentz_factor=25` (Ev: `par:IllinoisGRMHD/par/Balsara4.par#file`) | x `[-0.5,0.5]`, y/z `[-0.005,0.005]`; cells `20x16x16`; RK2; 2 iterations; output every 2; same Lorentz setting (Ev: `par:IllinoisGRMHD/test/Balsara4.par#file`) | configured same eight profiles |
+| Balsara5 | x `[-0.5,0.8]`, y/z `[-0.5,0.5]`; same spacing; RK4; final time `0.55`; output every 1760 (Ev: `par:IllinoisGRMHD/par/Balsara5.par#file`) | same thin grid as Balsara1; RK2; 10 iterations; output every 10 (Ev: `par:IllinoisGRMHD/test/Balsara5.par#file`) | same eight profiles |
 
-Checked-in nested Balsara fixtures reflect test-wrapper-scale configurations,
-not longer `par/` examples. Their headers identify Cactus 4.15.0 generation
-on June 24, 2024. Date/header presence does not prove present reproducibility.
+For Balsara4's commented test declaration, other harness settings, and stored profile coverage, see the [test inventory](test-harness-and-oracles.md#visible-gaps).
 
 ### Magnetized TOV shape
 
@@ -69,6 +54,7 @@ and `GRHayLib::EOS_type=Hybrid`. They enable IllinoisGRMHD staggered A fields
 with `A_b=0.64428596382321`. Example additionally writes
 `Afield_type="Pressure_prescription"`; test wrapper does not explicitly set
 that external parameter.
+Evidence (scientific/interface requirement): `par:IllinoisGRMHD/par/magnetizedTOV.par#parameter=GRHayLib::EOS_type`, `par:IllinoisGRMHD/test/magnetizedTOV.par#parameter=GRHayLib::EOS_type`
 
 | Aspect | `par/magnetizedTOV.par` | `test/magnetizedTOV.par` and fixture |
 | --- | --- | --- |
@@ -78,58 +64,50 @@ that external parameter.
 | Scalar output | current HydroBase `rho`; `maximum` reduction every 2 | HydroBase `rho` and centered B; `maximum minimum` every 2 |
 | Oracle files | none under `par/` | min/max for `rho`, `Bx_center`, `By_center`, `Bz_center` |
 
-`test.ccl` has no block for `magnetizedTOV`; the case uses the thorn-wide
-tolerances and has no test-specific `NPROCS`. No harness run is inferred.
+The [test inventory](test-harness-and-oracles.md#visible-gaps) describes the
+declaration coverage for magnetized TOV. The [companion headers and stored profiles](test-harness-and-oracles.md#file-role-inventory) are case evidence
+for Balsara and TOV distinct from the settings in the matrices here.
 
 ### Selector and coverage limits
 
 Visible case files explicitly select only `Simple` (Balsara) and `Hybrid`
 (TOV). None selects `Tabulated`. None explicitly sets `evolve_entropy`.
-Because shared parameter's default belongs to external GRHayLib declaration,
-effective non-entropy versus entropy family—thus Hybrid versus HybridEntropy
-execution—is unknown for these fixtures. No Tabulated, entropy-family,
+The shared parameter's default belongs to the external GRHayLib declaration, so
+the effective family remains unknown for these fixtures. See the
+[declared EOS and entropy handoff](../evolution/state-and-eos-modes.md#primary-handoff-for-locally-handled-selectors)
+and [control defaults](../integration/parameters-and-runtime-controls.md#current-illinoisgrmhd-controls)
+before attributing a mode to a configuration. No Tabulated, entropy-family,
 convergence, AMR-correctness, restart, divergence-control, or external-library
 execution is established.
-
-`test.ccl` global comparison tolerance is `1e-11` absolute and relative, but
-only a recorded run/comparison could show whether any case currently meets it.
 
 ### Modern TOV output storage
 
 The modern example requests HydroBase rho/press/eps and current IllinoisGRMHD
 velocities. It does not need deprecated primitive storage supplied only by
-`ID_converter_ILGRMHD`. The existing regression parfile is unchanged.
+`ID_converter_ILGRMHD`.
+Evidence (descriptive behavior): `par:IllinoisGRMHD/par/magnetizedTOV.par#file`
 
-Claim evidence:
-- Claim: Modern magnetizedTOV output lists use current populated primitive groups rather than legacy density storage.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/par/magnetizedTOV.par, IO output lists`
-- Corroboration: registered `IllinoisGRMHD/schedule.ccl, affected declarations`
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=local source and declaration inspection; date=10-02-2026`
+The [declared storage and export guards](../integration/migration-and-backward-compatibility.md#compatibility-retained-in-current-tree)
+provide the corresponding CCL context. Recheck the requested names against
+the affected storage declarations when either changes.
 
 ## Sources
 
-- [`IllinoisGRMHD/par/`](../../IllinoisGRMHD/par/) — six shipped example
-  parameter files; stable fixture roles Balsara1–5 and `magnetizedTOV`.
-- [`IllinoisGRMHD/test/test.ccl`](../../IllinoisGRMHD/test/test.ccl) — active
-  Balsara declarations, tolerances, process counts, and Balsara4 rationale.
-- [`IllinoisGRMHD/test/Balsara1.par`](../../IllinoisGRMHD/test/Balsara1.par),
-  [`Balsara2.par`](../../IllinoisGRMHD/test/Balsara2.par),
-  [`Balsara3.par`](../../IllinoisGRMHD/test/Balsara3.par),
-  [`Balsara4.par`](../../IllinoisGRMHD/test/Balsara4.par), and
-  [`Balsara5.par`](../../IllinoisGRMHD/test/Balsara5.par) — top-level test wrappers.
-- [`IllinoisGRMHD/test/magnetizedTOV.par`](../../IllinoisGRMHD/test/magnetizedTOV.par) —
-  top-level TOV test wrapper.
-- [`IllinoisGRMHD/test/Balsara1/`](../../IllinoisGRMHD/test/Balsara1/) —
-  representative checked-in Balsara per-case fixture and eight profile oracles;
-  Balsara2, 3, and 5 have same filename roles.
-- [`IllinoisGRMHD/test/magnetizedTOV/`](../../IllinoisGRMHD/test/magnetizedTOV/) —
-  checked-in per-case fixture and min/max scalar oracles.
+- [par/Balsara1.par](../../IllinoisGRMHD/par/Balsara1.par)
+- [par/Balsara2.par](../../IllinoisGRMHD/par/Balsara2.par)
+- [par/Balsara3.par](../../IllinoisGRMHD/par/Balsara3.par)
+- [par/Balsara4.par](../../IllinoisGRMHD/par/Balsara4.par)
+- [par/Balsara5.par](../../IllinoisGRMHD/par/Balsara5.par)
+- [par/magnetizedTOV.par](../../IllinoisGRMHD/par/magnetizedTOV.par)
+- [test/Balsara1.par](../../IllinoisGRMHD/test/Balsara1.par)
+- [test/Balsara2.par](../../IllinoisGRMHD/test/Balsara2.par)
+- [test/Balsara3.par](../../IllinoisGRMHD/test/Balsara3.par)
+- [test/Balsara4.par](../../IllinoisGRMHD/test/Balsara4.par)
+- [test/Balsara5.par](../../IllinoisGRMHD/test/Balsara5.par)
+- [test/magnetizedTOV.par](../../IllinoisGRMHD/test/magnetizedTOV.par)
 
 ## See Also
 
-- Parent: [Validation](index.md)
-- Depends on: [Test Harness and Oracles](test-harness-and-oracles.md)
-- Contrasts with: [State and EOS Modes](../evolution/state-and-eos-modes.md)
+- See also: [Test Harness and Oracles](test-harness-and-oracles.md)
+- See also: [State and EOS Modes](../evolution/state-and-eos-modes.md)
 - See also: [Staggered State and Magnetic Reconstruction](../magnetics/staggered-state-and-magnetic-reconstruction.md)

@@ -1,193 +1,190 @@
-# IllinoisGRMHD Knowledge Base Schema
-
-> Governance contract. · Status: confirmed · Last reconciled: 07-18-2026
+# GRHayLET Knowledge Base Schema
 
 ## Summary
 
-This KB has three ownership layers: registered IllinoisGRMHD sources, compiled
-wiki pages, and governance pages. Navigation starts at `AGENTS.md`; routers
-only navigate, while sourced leaves own durable implementation facts.
+This is the shared Markdown contract. The [GRHayLHD schema](grhaylhd/SCHEMA.md)
+and [GRHayLID schema](grhaylid/SCHEMA.md) give their claim and publication rules.
+IllinoisGRMHD uses the common contract and the default routes under `wiki/`.
 
 ## Scope and Ownership
 
-- Scope is `/work/IllinoisGRMHD/**` plus KB files named by the root inventory.
-  Other source trees are neither evidence nor routing targets.
-- [`../raw/SOURCES.md`](../raw/SOURCES.md) solely owns source identity,
-  provenance, `living`/`frozen` status, and
-  `registered`/`partial`/`ingested` state.
-- [`source-map.md`](source-map.md) solely owns authority tiers, reverse page
-  dependencies, dependency coverage, gaps, checks, and next actions. Its
-  dependency coverage states are `unmapped`, `partial`, and `complete`.
-- Compiled leaves own IllinoisGRMHD explanations. Governance owns contracts and
-  procedures. Routers own no durable implementation fact.
-- `plan1.md`, `plan2.md`, `plan3.md`, `plan_synth.md`, `tasks1.md`, `tasks2.md`,
-  `tasks3.md`, and `tasks4.md` are coordination artifacts explicitly exempt
-  from root routing, catalog inventory, source registration, and KB checks.
-  No other plan or task filename is implicitly exempt.
+Assign each supported technical fact to one defining leaf in the evidence scope
+selected by [the root](../AGENTS.md#branch-selector). Link nearby topics to the
+defining subsection in one sentence. Navigation can offer a choice of branches
+for a shared term. Keep domain citations within the owning thorn. Shared
+governance pages describe how to read and verify the evidence.
 
 ## Authority
 
-Authority is role-sensitive:
-
-- `primary-code`: C, headers, CCL, build inputs, and checked-in runtime/example
-  configuration. These decide current locally visible behavior and surfaces.
-- `primary-test`: `test/test.ccl` and test parfiles. They decide configured or
-  declared fixture conditions only.
-- `generated-evidence`: checked-in `.asc` outputs. They are evidence for their
-  checked-in fixture context, not proof of a current pass.
-- `primary-doc`: README and ThornGuide. They decide documented intent,
-  attribution, and migration guidance unless code/config contradict them.
-- `background`: orientation only; it never decides an IllinoisGRMHD claim.
-
-For current behavior, local code/config wins over tests, generated evidence,
-and prose. Intended public or scientific contracts require their stable owning
-declaration and targeted test support where available. Synthesis agreement is
-never independent authority. External web material may appear only as clearly
-labeled, non-deciding background. Every IllinoisGRMHD claim must still cite
-registered local evidence, and external material cannot override it.
+For sources that address the same assertion, use `primary-code`,
+`primary-test`, `generated-evidence`, `primary-doc`, `external-spec`, then
+`background`. State any precedence exception at the defining occurrence or
+issue. Use CCL for declared interfaces and ordering, C for visible dataflow,
+authored inputs and test declarations for their configured values, and stored
+observations for their contents. Attribute design intent to local documentation.
+The file's role in an assertion can differ from its registry tier. For example,
+cite assignments in a checked-in companion as configuration and cite its
+generation header as generated evidence.
 
 ## Source Tracking and Dates
 
-All retained dates use `MM-DD-YYYY`; routers use `n/a` where no reconciliation
-date applies. Do not compute or store source fingerprints, hash values, digest
-columns, or modification-time fields. Reconcile living-source drift by path,
-stable locator, reverse dependencies, and affected claims.
+Use the registry to assign each tracked file exactly one owning source ID.
+A pattern expands beneath its thorn to tracked regular files. Use an exact path
+for a singleton. Assign each row `Source ID | Path or glob | Provenance class |
+Authority tier | Status | Ingest`. Lifecycle is `living`, `frozen`, or
+`frozen-historical`. Ingest is `registered`, `partial`, or `ingested`.
+Label historical provenance where a confirmed page relies on a
+`frozen-historical` source. IllinoisGRMHD's mixed code/build aggregates
+classify `make.code.defn` as build input and C/header members as implementation.
+Both classes use `primary-code`.
 
-Every current IllinoisGRMHD file starts `living` and `registered`, including
-checked-in `.asc` files. Generated-evidence authority is distinct from source
-lifecycle. Promote ingest only after dependent leaves have been reconciled.
+Keep dates, source inventory counts, execution receipts, build and environment
+matrices, and review or audit logs in the authorized change record. Keep
+declared tolerances, stable release/version names, and values required to
+interpret a named observation in the leaf. Never record source fingerprints,
+digest values, or modification times.
 
 ## Leaf Contract
 
-Leaf order is exact:
+Use one H1, a blank line, a one-line scope ending in ` · Status: confirmed`
+(or another valid state), and one `> Up:` blockquote linking the topic router.
+Then use exactly these H2 sections in order.
 
-1. one H1 title;
-2. exactly two blockquote lines, first with `Status`, an allowed status,
-   `Last reconciled`, and an `MM-DD-YYYY` value; second with `Up:` and one
-   parent-router link;
-3. `## Summary`;
-4. `## Detail`;
-5. `## Sources`;
-6. `## See Also`.
+| Section | Contents |
+| --- | --- |
+| Summary | Principal answer and answer-changing conditions. |
+| Detail | Defining facts, applicability, observations, and specific limits by topic. |
+| Sources | One clickable link per exact cited file. Label separate external references as context. |
+| See Also | One to six distinct nonparent links. Prefer up to three. |
 
-Leaf status is `confirmed`, `provisional`, `contested`, or `stale`. Use
-`confirmed` when registered sources directly support the principal answer;
-`provisional` when useful structure lacks full evidence; `contested` when an
-active conflict changes a central answer; and `stale` when living-source drift
-makes central content unreliable. A bounded, directly sourced contradiction
-may live on a confirmed page if its marker and non-guarantee are explicit.
-Catalog status/date must match the header.
+Prefix each neighbor bullet with `Depends on:`, `Implements:`, `Validated by:`,
+`Example:`, `Contrasts with:`, or `See also:` followed by one link. Use
+`Validated by:` when an authorized change record identifies an executed
+comparison supporting the linked claim, including command, environment,
+revision, result, and scope. Use `Example:` or `See also:` for declarations,
+shipped configurations, and verification proposals.
 
-Each leaf cites at least one registered source using a stable locator. Code
-locators are functions, symbols, macros, or header roles; CCL locators are
-group, parameter, function-alias, schedule, or storage names; build locators
-are `SRCS`/`SUBDIRS` roles; docs use headings; parfiles/oracles use fixture
-roles. Generated line numbers are not authorities. `See Also` contains a
-`Parent:` link plus at least one typed neighbor: `Depends on:`, `Implements:`,
-`Example:`, `Contrasts with:`, or `See also:`. Reserve `Validated by:` for an
-executed comparison recording command, environment, revision, measured result,
-and scope.
-
-KB routing and citations use ordinary single-line inline Markdown links, the
-same authoring and validation boundary as the NRPy template. Images,
-reference-style links, and multiline or nested CommonMark link forms do not
-serve as KB edges or citations; the checker is not a general Markdown parser.
+Bound each UTF-8 leaf at 20,000 bytes and each wiki line at 1,000 bytes.
+Partition Detail above 4,000 bytes with headings named for its operations.
+Keep each chunk within 6,000 bytes excluding HTML comments. Use one blank line
+between blocks and avoid restating a table cell in adjacent prose.
 
 ## Router Contract
 
-Routers contain one H1, one-line blockquote, a
-`Page | Go here when...` table, immediate children, parent/root navigation,
-and global support links. Their catalog type/status are `router`; date is
-`n/a`. They have no `Detail`, source dump, ordinary `Sources`, or unique
-implementation claim. Routers link only to immediate children plus parent,
-root, and global navigation. Root task shortcuts enter a branch router, never
-bypass it to a deep leaf. Add depth only for genuine fan-out; do not create
-single-child padding.
+Keep the root at or below 4,800 UTF-8 bytes with the exact three-column branch
+selector. Each published namespaced branch links one index from the root.
+IllinoisGRMHD links its five topic indexes from the IllinoisGRMHD root section.
+Each index uses one H1, a one-line scope, an Up link, and a
+`Page | Use it for` table with 2–14 children. GRHayLID Validation has one
+child and keeps its existing ranked-proposals route.
 
 ## Page Status Decision Matrix
 
-- `contested`: conflict changes Summary, normal routed answer, interface,
-  command, guarantee, or multiple required Detail claims.
-- `stale`: unreconciled living-source drift undermines principal content.
-- `provisional`: evidence/reconciliation is incomplete without known conflict.
-- `confirmed`: principal answer remains directly supported; any active defect
-  is bounded, marked, and accompanied by an explicit non-guarantee.
+| Status | Use when |
+| --- | --- |
+| confirmed | The principal answer is supported. One bounded noncentral contradiction may be marked in Detail. |
+| provisional | Evidence for the principal answer is incomplete. |
+| contested | Source disagreement affects the Summary, interface, or multiple central claims. |
+| stale | Unreconciled drift affects the principal claims. |
 
-Claim status and page status differ. Catalog metadata follows page status, not
-claim status.
+Read issue disposition, claim status, page status, source ingest, and branch
+publication independently. Multiple open findings can accompany a supported
+principal answer when their combined effect is explained.
 
 ## Claim-Evidence Contract
 
-Add this block immediately after every new or materially changed high-risk
-claim (public/scientific contract, user command/interface, generated-evidence
-boundary, authority/contradiction decision, CI guarantee, or easily misread
-claim). Active contradiction blocks live in their `CONTR-*` subsection, not
-the fixed register row.
+After each new or materially changed high-risk assertion add
+`Evidence (<role>):` and comma-separated backticked typed locators. In a
+table cell use `(Ev: ...)` directly after the supported text. A role is
+`descriptive behavior`, `normative rule`, `scientific/interface requirement`,
+`CI behavior`, or `generated evidence`. Cite one decisive occurrence or the
+several needed to support the stated scope. Add `; corroboration:` for
+independent corroborating occurrences. Bound each evidence line or tag at
+300 UTF-8 bytes. Split an assertion when its deciding references exceed that
+limit.
 
-```text
-Claim evidence:
-- Claim: exact qualified text, including conditions and non-guarantees
-- Role: descriptive behavior, normative rule, public/scientific contract, CI behavior, or generated evidence
-- Deciding authority: registered source plus stable symbol or heading
-- Corroboration: separate source plus stable locator, or `none available` plus a reason
-```
+Match each typed locator's full branch-relative path to an exact clickable link
+under Sources, and each local source link to a typed occurrence on the page.
+Use the namespaced [GRHayLHD](grhaylhd/SCHEMA.md#state-vocabularies) or
+[GRHayLID](grhaylid/SCHEMA.md#state-vocabularies) vocabulary where applicable.
 
-Behavioral claims also add:
+### Typed locators
 
-```text
-- Validation: `inspected=<pass|fail|not-run>; generated=<pass|fail|not-run>; built=<pass|fail|not-run>; run=<pass|fail|not-run>; result_checked=<pass|fail|not-run>`
-- Dimensions: `platform=<value|not-run|not-applicable>; tool_version=<value|not-run|not-applicable>; backend=<value|not-run|not-applicable>; precision=<value|not-run|not-applicable>; GPU=<value|not-run|not-applicable>; restart=<value|not-run|not-applicable>; distributed=<value|not-run|not-applicable>; error_path=<value|not-run|not-applicable>; options=<value|not-run|not-applicable>; date=<MM-DD-YYYY|not-run|not-applicable>`
-```
+A locator is `TYPE:Thorn/path#QUALIFIER` with an optional query. Keep spaces,
+commas, and `::` inside the backticked token.
 
-Static inspection is not a build, run, observed schedule execution, numerical
-validation, or external-library guarantee.
+| Type | Qualifiers |
+| --- | --- |
+| doc | `section=` with exact Markdown, README, or TeX heading. |
+| ccl | Interface `group=`, `implementation=`, `inherits=`, `uses-include=`, `function-prototype=`, `uses-function=`. |
+| ccl | Schedule `schedule=`, explicit `schedule-alias=`, and `storage=`. |
+| ccl | Parameter `parameter=`, configuration `requirement=`. |
+| build | `field=SRCS` or `field=SUBDIRS` on the appropriate manifest. |
+| c | `symbol=` for definitions, `prototype=` and `enum=` on headers, `call=...` with `?function=...`. |
+| macro | `name=` for defines, `include=` for include operands, `ifndef=` for guards. |
+| par | `parameter=Thorn::name` for an active assignment or `file` for an exact registered parfile. |
+| test | `case=`, `commented-case=`, `setting=ABSTOL`, `setting=RELTOL`, or `file` on the owning `test/test.ccl`. |
+| oracle | `dataset=` for a named dataset where declared or `file` for a registered numeric observation. |
+
+Give complete values for requirement and inheritance lists. Distinguish prototype,
+use declaration, and schedule alias. Use `?context=` for an exact schedule
+container or `?occurrence=N` for a one-based repeated declaration. A repeated
+unqualified occurrence is ambiguous. C definitions and calls resolve in
+comment- and literal-masked source. A whole-file claim must still admit the
+file's role. Inspect the full file for relevant absence, printed header text,
+and numerical meaning.
 
 ## Contradiction Contract
 
-[`contradictions.md`](contradictions.md) uses exactly:
+Each branch has its own issue register and ID namespace. Use these tables.
 
-`ID | Claim | Claim status | Source A | Source B | Authority decision | Affected pages | Page-status rationale | Owner/trigger | Resolution test | Opened | Resolved | Notes`
+- Conflicts use `ID | Claim status | Affected pages | Summary` with `stale`
+  or `contested`.
+- Open Findings uses `ID | Kind | Disposition | Affected pages | Summary`.
+  Kinds are `hazard`, `lifecycle-ambiguity`, `provenance-ambiguity`, and
+  `unresolved-limit`. Disposition is `open` or `accepted`.
 
-IDs are immutable `CONTR-0001` forms. Active statuses are `contested` or
-`stale`; closed rows use `resolved` and a resolution date. Every active affected
-page carries `Claim status: <status>; contradiction: CONTR-####.` with a link
-back to its register heading. Open a row before treating disagreement as a
-resolved fact. Resolution requires its test, reverse-dependent review, page and
-catalog reconciliation, neighbor/alias search, and marker removal together.
-Unknown behavior, missing coverage, unsupported configuration, or absent
-external semantics is a gap until two authoritative claims actually disagree.
+Keep rows within 220 bytes. An affected-pages cell may point to the issue's ID
+subsection for the complete set. That subsection records the active kind,
+disposition, affected pages, evidence, safe wording, impact, trigger, and
+resolution check. Explain current authority for a contradiction.
+
+Each affected leaf carries the exact marker and one link to the issued ID.
+Use `Claim status: stale; contradiction: CONTR-0001.` or the equivalent
+contested status and branch ID. For a finding use
+`Claim status: unresolved; finding: GRH-0009.`.
+
+After verifying the resolution, remove the active row, heading, markers and
+backlinks together. Record the exact resolution locator and disposition in the
+authorized change record. List the ID under `Retired IDs:` and keep
+unclassified gaps under `Reserved IDs:`. Neither list releases IDs for reuse.
+An unresolved general coverage gap belongs on the relevant validation leaf.
 
 ## Catalog, Glossary, and Source Map
 
-Catalog lists every `wiki/**/*.md` page outside the separately governed
-`wiki/grhaylhd/**` namespace once, using exact columns
-`Page | Type | One-line answer | Route | Tags | Aliases / Query terms | Status |
-Last reconciled`. Pages under `wiki/grhaylhd/**` are owned by that branch's own
-catalog and schema. Glossary defines recurring local routing terms, with exactly
-one valid owner page each. Source map includes every manifest ID exactly once
-and uses exact columns `Source / aggregate | Authority tier | Dependency
-coverage | Dependent pages | Covered paths / stable locators | Known gaps |
-Last check | Next action`. It never stores ingest vocabulary.
+The catalog contains one row per leaf using `Page | Scope | Query terms`
+within 240 bytes. Update it when leaf membership, paths, or aliases change.
+The glossary maps `Term | Meaning` to a defining leaf or an explicit external
+or background label. Limit Meaning to 180 bytes. Include typed neighbors.
+The glossary has no Sources section.
+
+The source map contains multi-file registry aggregates using
+`Source or aggregate | Glob pattern | Authority tier | Status | Ingest |
+Uncovered scope`. Preserve named families and leave individual file ownership
+in the registry. The registry can have IllinoisGRMHD `Former ID | Canonical ID |
+Original path | Recheck` rows for old exact keys and their defining sections.
+Use 450 bytes per support table row where no smaller bound applies.
+Use the [source-change workflow](workflows.md#living-source-reconciliation)
+to follow citations and impact notes.
 
 ## Query Filing and Page Changes
 
-File durable single-topic answers in their existing owner. Create a new leaf
-only for a durable narrow topic with a clear branch owner. Create a synthesis
-branch only when a recurring cross-branch answer has no clean existing owner.
-One-off answers need no page.
-
-Adding, moving, or deleting a page updates its router, typed neighbors,
-catalog, source-map dependencies, glossary owners, and contradiction affected
-pages in one change. Before deletion, search inbound links and transfer unique
-sourced content. Normal questions should resolve root, branch router, owner
-leaf; broad source grep signals routing or coverage drift.
+Update an existing defining leaf or add a narrow leaf with one clear owner.
+Preserve inbound anchors or supply links to the new defining subsection.
+Update routes, catalog terms, glossary, and affected issue references together.
 
 ## Scope and Safety Guard
 
-Initial KB work may inspect IllinoisGRMHD sources and run deterministic KB
-lint only. It must not build/run Cactus, execute the test suite, regenerate or
-rewrite `.asc`/`.par` fixtures, mutate IllinoisGRMHD, or cite sibling trees.
-Runtime reproduction requires explicit authority, a configured isolated
-environment, resource limits, and a recorded command/context/result. Never
-upgrade declared, scheduled, configured, or checked-in evidence to observed
-execution.
+Syntax, inventory, locator existence and links are deterministic checks.
+A reviewer verifies that the location supports the precise claim and the cited
+record supports any execution conclusion. See [safe verification](workflows.md#safe-verification).

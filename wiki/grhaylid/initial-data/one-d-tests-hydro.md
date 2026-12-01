@@ -1,40 +1,15 @@
 # One-Dimensional Hydrodynamic Tests
 
-> Page status: reviewed · Last reviewed: 10-02-2026
+> GRHayLID 1D initial states, velocity rotation, and energy branches · Status: confirmed
 > Up: [Initial Data](index.md)
-
-## Scope and Non-Scope
-
-This page owns the local declarations and visible dataflow described below.
-Only GRHayLID sources are domain evidence. Framework execution, library
-semantics, production-table provenance, and numerical validation remain
-out of scope.
 
 ## Summary
 
-All eight declared selectors have live pre-loop dispatch arms. The sound
-wave sets a direction-selected sinusoidal velocity on rho=P=1. Simple energy
-uses Gamma_ppoly[0]; Hybrid calls the cold-plus-thermal energy helper and
-rejects pressures below its computed cold pressure. Native tests check an
-identity spatial metric supplied by ADMBase.
+HydroTest1D initializes seven step states and a longitudinal velocity
+perturbation. Simple and Hybrid have distinct energy paths. Both read an
+ADMBase identity metric and write the hydro primitives.
 
-## Mode Applicability
-
-| Applicability | Local surface |
-| --- | --- |
-| HydroTest1D | Simple/Hybrid hydro setups with live sound-wave dispatch and direction rotation. |
-
-## Claim-Evidence
-
-| Claim ID | Claim | Status | Evidence | Typed locator |
-| --- | --- | --- | --- | --- |
-| `ONE-D-TESTS-HYDRO-01` | The hydro body initializes all dispatch states, rotates step velocities, and selects the sound-wave velocity component. | visible-implementation | Named local source | `c:GRHayLID/src/1D_tests_hydro_data.c#symbol=GRHayLID_1D_tests_hydro_data` |
-| `ONE-D-TESTS-HYDRO-02` | The local selector admits eight choices, default Balsara1. | declared | Named local source | `ccl:GRHayLID/param.ccl#parameter=initial_data_1D` |
-| `ONE-D-TESTS-HYDRO-03` | Local code requires finite wave amplitude in [0,1). | visible-implementation | Named local source | `c:GRHayLID/src/1D_tests_hydro_data.c#symbol=GRHayLID_1D_tests_hydro_data` |
-| `ONE-D-TESTS-HYDRO-04` | Hybrid energy helper semantics remain external. | out-of-scope | Named local source | `c:GRHayLID/src/1D_tests_hydro_data.c#call=ghl_hybrid_compute_epsilon?function=GRHayLID_1D_tests_hydro_data` |
-| `ONE-D-TESTS-HYDRO-05` | wave_amplitude defaults to 1e-3 in CCL. | declared | Parameter declaration | `ccl:GRHayLID/param.ccl#parameter=wave_amplitude` |
-
-## Details
+## Detail
 
 ### Step-state inventory
 
@@ -48,37 +23,39 @@ identity spatial metric supplied by ADMBase.
 | `equilibrium` | `(1.0, 1.0; 0, 0, 0)` | `(1.0, 1.0; 0, 0, 0)` |
 | `shock tube` | `(2.0, 2.0; 0, 0, 0)` | `(1.0, 1.0; 0, 0, 0)` |
 
-For y, velocity rotation maps (vx,vy,vz) to (vz,vx,vy); for z it maps
-to (vy,vz,vx). Left state includes equality at discontinuity_position.
-Sound-wave pre-loop values are fully initialized before rotation. The loop
-sets rho=P=1 and all velocities to zero, then fills the selected component
-with wave_amplitude*sin(pi*step). README describes this as a longitudinal
-velocity perturbation rather than a pure traveling eigenmode. Thermal
-pressure excludes kinetic energy; the former incompleteness comment is removed.
+The initialized selector states rotate as `(vz,vx,vy)` for y and `(vy,vz,vx)` for z.
+The left state includes equality at `discontinuity_position`. All eight local dispatch
+arms initialize their pre-loop data.
+Claim ONE-D-TESTS-HYDRO-01 · visible-implementation · visible-dataflow · HydroTest1D
+Evidence (descriptive behavior): `c:GRHayLID/src/1D_tests_hydro_data.c#symbol=GRHayLID_1D_tests_hydro_data`, `ccl:GRHayLID/param.ccl#parameter=shock_direction`, `ccl:GRHayLID/param.ccl#parameter=discontinuity_position`
 
-For Hybrid, a cold-pressure/energy lookup precedes the epsilon helper.
-Pressure below the returned cold pressure is diagnosed. Simple retains
-P/[rho*(Gamma_ppoly[0]-1)]. Nonfinite epsilon is diagnosed after either branch.
-External helper semantics and initialized EOS metadata remain unverified here.
-Historical dispatch, pressure-comment, unsupported-capability, and EOS-name
-issues GID-0003/0005/0006/0013 have local resolution evidence.
+### Sound wave and EOS
 
-## Caveats
+The sound-wave body requires finite amplitude in `[0,1)`. It sets rho and pressure to
+one and puts `wave_amplitude*sin(pi*step)` in the selected velocity component. The
+README describes a longitudinal velocity perturbation. See
+[amplitude and selector defaults](../integration/parameters-and-configurations.md#one-dimensional-controls).
+Claim ONE-D-TESTS-HYDRO-03 · visible-implementation · visible-dataflow · HydroTest1D
+Evidence (descriptive behavior): `c:GRHayLID/src/1D_tests_hydro_data.c#symbol=GRHayLID_1D_tests_hydro_data`, `doc:GRHayLID/README#section=1. Purpose`
 
-Storage and schedule declarations do not prove allocation or execution.
-Local guards and calls do not establish external error or interpolation
-semantics. No checked-in GRHayLID test/parfile/oracle validates this path.
+Simple computes `P/[rho*(Gamma_ppoly[0]-1)]`. Hybrid first obtains cold pressure and
+energy, rejects pressure below cold pressure, and calls the cold-plus-thermal epsilon
+helper. Both diagnose nonfinite epsilon. Helper internals and initialized EOS metadata
+remain external.
+Claim ONE-D-TESTS-HYDRO-04 · out-of-scope · external-behavior · HydroTest1D
+Evidence (descriptive behavior): `c:GRHayLID/src/1D_tests_hydro_data.c#call=ghl_hybrid_compute_epsilon?function=GRHayLID_1D_tests_hydro_data`
+
+The local pressure is thermodynamic. It does not include kinetic energy.
+The body requires the Cartesian identity spatial metric under the local
+header check. See [candidate numerical comparisons](../validation/coverage-gaps.md#ranked-evidence-proposals).
 
 ## Sources
 
-- [1D_tests_hydro_data.c](../../../GRHayLID/src/1D_tests_hydro_data.c)
+- [README](../../../GRHayLID/README)
 - [param.ccl](../../../GRHayLID/param.ccl)
+- [1D_tests_hydro_data.c](../../../GRHayLID/src/1D_tests_hydro_data.c)
 
-## Related Pages
+## See Also
 
-- [Magnetic Tests](one-d-tests-magnetic.md)
-- [GRHayLib Contract](../integration/grhaylib-contract.md)
-- [GID-0003](../contradictions.md#gid-0003)
-- [GID-0005](../contradictions.md#gid-0005)
-- [GID-0006](../contradictions.md#gid-0006)
-- [GID-0013](../contradictions.md#gid-0013)
+- See also: [Magnetic Tests](one-d-tests-magnetic.md)
+- See also: [GRHayLib Contract](../integration/grhaylib-contract.md)

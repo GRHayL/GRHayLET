@@ -1,6 +1,6 @@
 # State and EOS Modes
 
-> Status: confirmed · Last reconciled: 10-02-2026
+> IllinoisGRMHD state, EOS and entropy dispatch · Status: confirmed
 > Up: [Evolution](index.md)
 
 ## Summary
@@ -14,15 +14,6 @@ another shared-selector value. An active `ID_converter_ILGRMHD` branch may
 independently add non-entropy Hybrid scheduling; details belong to
 [Schedule Lifecycle](../architecture/schedule-lifecycle.md) and
 [Migration and Backward Compatibility](../integration/migration-and-backward-compatibility.md).
-
-Claim evidence:
-
-- Claim: For locally handled selectors, the primary schedule maps `Simple` plus `evolve_entropy=true` to HybridEntropy; no catch-all covers another shared-selector value, and the active compatibility branch can add Hybrid scheduling independently.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/schedule.ccl`, `EOS_type` and `evolve_entropy` family tree
-- Corroboration: registered four family `make.code.defn` `SRCS` roles and matching scheduled function names
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=not-run; options=Hybrid,Simple,Tabulated with evolve_entropy false/true; date=07-17-2026`
 
 ## Detail
 
@@ -46,6 +37,10 @@ Claim evidence:
   data shared by hydro and induction work. Exact A/B placement belongs to
   [Staggered State and Magnetic Reconstruction](../magnetics/staggered-state-and-magnetic-reconstruction.md).
 
+The interface declares the common conservatives and separate electron-fraction and
+entropy fields.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#group=grmhd_conservatives`, `ccl:IllinoisGRMHD/interface.ccl#group=Ye_star`, `ccl:IllinoisGRMHD/interface.ccl#group=ent_star`
+
 ### Primary handoff for locally handled selectors
 
 | `EOS_type` selector | `evolve_entropy` | Scheduled/build family | Carried extras |
@@ -64,6 +59,9 @@ conditions. Separately, an active `ID_converter_ILGRMHD` condition schedules
 the non-entropy Hybrid family without an `EOS_type` or `evolve_entropy` guard.
 The shared selector defaults and behavior of any other selector value live
 outside this thorn and are not inferred.
+
+The selector and entropy flags route the declared schedule to the applicable family.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/param.ccl#parameter=EOS_type`, `ccl:IllinoisGRMHD/param.ccl#parameter=evolve_entropy`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_entropy_prims_to_conservs`
 
 ### Per-family dataflow differences
 
@@ -85,6 +83,23 @@ outside this thorn and are not inferred.
   inversion calls are treated only as call boundaries here. Their external
   implementations are not inferred.
 
+The [build manifest matrix](../architecture/cactus-surface-and-build.md#build-inputs)
+owns the common and per-family source lists. Reconcile build, dispatch, and
+the following operation owners when one family changes.
+
+- [Primitive conversion and conservative publication](primitive-conservative-conversion.md#prim2con-kernel)
+- [RHS source and flux families](reconstruction-fluxes-and-sources.md#metric-and-source-stage)
+- [Recovery and recomputation](con2prim-recovery-and-diagnostics.md#recovery-ladder-shared-by-all-families)
+- [Family coverage](../validation/balsara-and-tov-cases.md#selector-and-coverage-limits)
+
+Impact (illinoisgrmhd-hybrid): Recheck core carriers, source initialization, and flux inputs against Hybrid/Simple dispatch.
+Impact (illinoisgrmhd-hybrid-entropy): Recheck native proxy state and entropy coverage if the HybridEntropy body changes.
+Impact (illinoisgrmhd-tabulated): Recheck electron-fraction carriers and face thermodynamics against Tabulated dispatch and coverage.
+Impact (illinoisgrmhd-tabulated-entropy): Recheck compiled carrier shape and the independent entropy startup guard.
+
+For source-list changes, recheck these dispatch choices against the
+[common and per-family build inputs](../architecture/cactus-surface-and-build.md#build-inputs).
+
 ### Supported entropy boundary and Simple thermodynamics
 
 At `CCTK_WRAGH`, `IllinoisGRMHD_check_eos_support` follows modern or legacy
@@ -99,37 +114,17 @@ For Simple EOS, the installed callback computes epsilon, h, and sound speed
 directly from pressure/density and Gamma. Other EOS calls delegate to the
 original callback. This avoids auxiliary cold-curve subtraction in the enthalpy and
 sound-speed evaluation only; it does not modify GRHayL recovery internals.
-
-Claim evidence:
-- Claim: Startup rejects unsupported entropy selections and both Palenzuela variants in Simple main/backup recovery, and installs direct Simple thermodynamics while preserving other EOS callbacks.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/src/check_eos_support.c, IllinoisGRMHD_check_eos_support and IllinoisGRMHD_compute_h_and_cs2`
-- Corroboration: registered `IllinoisGRMHD/schedule.ccl, affected declarations`
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=local source and declaration inspection; date=10-02-2026`
+Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/check_eos_support.c#symbol=IllinoisGRMHD_check_eos_support`, `c:IllinoisGRMHD/src/check_eos_support.c#symbol=IllinoisGRMHD_compute_h_and_cs2`
 
 ## Sources
 
-- `IllinoisGRMHD/src/check_eos_support.c` — startup guard and EOS callback.
-
-- `IllinoisGRMHD/interface.ccl` — groups `grmhd_conservatives`, `ent_star`,
-  `Ye_star`, reconstructed temporaries, RHS groups, and flux groups.
-- `IllinoisGRMHD/schedule.ccl` — conditional `STORAGE` blocks and the
-  `EOS_type`/`evolve_entropy` family schedule tree.
-- `IllinoisGRMHD/src/make.code.defn`,
-  `IllinoisGRMHD/src/Hybrid/make.code.defn`,
-  `IllinoisGRMHD/src/HybridEntropy/make.code.defn`,
-  `IllinoisGRMHD/src/Tabulated/make.code.defn`, and
-  `IllinoisGRMHD/src/TabulatedEntropy/make.code.defn` — common `SUBDIRS` and
-  independent family `SRCS` roles.
-- Registered aggregates `illinoisgrmhd-hybrid`,
-  `illinoisgrmhd-hybrid-entropy`, `illinoisgrmhd-tabulated`, and
-  `illinoisgrmhd-tabulated-entropy` — four `*_prims_to_conservs`,
-  `*_evaluate_sources_rhs`, and `*_calculate_flux_dir_rhs` function families.
+- [interface.ccl](../../IllinoisGRMHD/interface.ccl)
+- [param.ccl](../../IllinoisGRMHD/param.ccl)
+- [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
+- [check_eos_support.c](../../IllinoisGRMHD/src/check_eos_support.c)
 
 ## See Also
 
-- Parent: [Evolution](index.md)
-- Depends on: [Cactus Surface and Build](../architecture/cactus-surface-and-build.md)
+- See also: [Cactus Surface and Build](../architecture/cactus-surface-and-build.md)
 - See also: [Primitive-Conservative Conversion](primitive-conservative-conversion.md)
 - See also: [Reconstruction, Fluxes, and Sources](reconstruction-fluxes-and-sources.md)

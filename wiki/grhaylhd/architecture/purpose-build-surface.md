@@ -1,102 +1,81 @@
 # Purpose and Build Surface
 
-> Page status: reviewed · Last reviewed: 10-04-2026
+> GRHayLHD purpose, CCL dependencies, and build listings · Status: confirmed
 > Up: [Architecture](index.md)
-
-## Scope and Non-Scope
-
-This page records GRHayLHD's stated purpose, Cactus surface, dependency
-declarations, and five checked-in build manifests. It does not establish a
-successful build, link result, runtime activation, or external-library
-behavior.
 
 ## Summary
 
-GRHayLHD documentation describes a general-relativistic hydrodynamics thorn
-built on GRHayL through GRHayLib. The ThornGuide calls it a trimmed-down
-IllinoisGRMHD form whose magnetic fields are set to zero and says it evolves
-systems without magnetic fields. Local manifests list seven common C units,
-plus a distinct set of seven variant unit names that is repeated identically in
-each of the four variant directories.
+GRHayLHD is a general-relativistic hydrodynamics thorn that uses GRHayLib. Its
+common build list and four EOS/entropy build lists describe an evolution surface
+without magnetic fields.
 
-## Variant Applicability
-
-| Applicability | Build family | Locally stated role |
-| --- | --- | --- |
-| Common | `GRHayLHD/src/make.code.defn` | Lists common support units and four variant subdirectories. |
-| Hybrid/Simple | `Hybrid` | Lists no-entropy Hybrid/Simple operation units. |
-| Hybrid/Simple+Entropy | `HybridEntropy` | Lists entropy Hybrid/Simple operation units. |
-| Tabulated | `Tabulated` | Lists no-entropy tabulated operation units. |
-| Tabulated+Entropy | `TabulatedEntropy` | Lists entropy tabulated operation units. |
-
-## Claim-Evidence
-
-| Claim ID | Claim | Status | Evidence | Typed locator |
-| --- | --- | --- | --- | --- |
-| `ARCH-PURPOSE-01` | README states GRHD purpose and GRHayLib use. | declared | Purpose section | `doc:GRHayLHD/README#section=1. Purpose` |
-| `ARCH-PURPOSE-02` | ThornGuide Introduction says GRHayLHD provides an implementation for evolving systems without magnetic fields. | declared | Introduction | `doc:GRHayLHD/doc/documentation.tex#section=Introduction` |
-| `ARCH-SURFACE-01` | Interface CCL declares GRHayLHD implementation plus inherited/include/function boundaries. | declared | Complete interface declaration | `ccl:GRHayLHD/interface.ccl#implementation=GRHayLHD` |
-| `ARCH-SURFACE-02` | Configuration CCL declares an HDF5 requirement. | declared | Requirement declaration | `ccl:GRHayLHD/configuration.ccl#requirement=HDF5` |
-| `ARCH-BUILD-01` | Root manifest lists seven common units. | declared | `SRCS` field | `build:GRHayLHD/src/make.code.defn#field=SRCS` |
-| `ARCH-BUILD-02` | Hybrid manifest lists seven variant units. | declared | `SRCS` field | `build:GRHayLHD/src/Hybrid/make.code.defn#field=SRCS` |
-| `ARCH-BUILD-03` | HybridEntropy manifest lists seven variant units. | declared | `SRCS` field | `build:GRHayLHD/src/HybridEntropy/make.code.defn#field=SRCS` |
-| `ARCH-BUILD-04` | Tabulated manifest lists seven variant units. | declared | `SRCS` field | `build:GRHayLHD/src/Tabulated/make.code.defn#field=SRCS` |
-| `ARCH-BUILD-05` | TabulatedEntropy manifest lists seven variant units. | declared | `SRCS` field | `build:GRHayLHD/src/TabulatedEntropy/make.code.defn#field=SRCS` |
-
-## Details
+## Detail
 
 ### Thorn and dependency declarations
 
-[interface.ccl](../../../GRHayLHD/interface.ccl) declares implementation name
-`GRHayLHD`; inheritance from `ADMBase`, `Tmunubase`, `HydroBase`, and
-`GRHayLib`; includes `Symmetry.h` and `GRHayLib.h`; and four used MoL function
-interfaces plus `GetRefinementLevel`. [configuration.ccl](../../../GRHayLHD/configuration.ccl)
-declares `requires HDF5`. These are declarations only. Neither file proves
-resolved headers, aliases, library linkage, or runtime behavior.
+The README describes GRHD evolution through GRHayLib.
+Claim ARCH-PURPOSE-01 · declared · stated-purpose · Common
+Evidence (descriptive behavior): `doc:GRHayLHD/README#section=1. Purpose`
+
+The ThornGuide describes this as the nonmagnetic hydrodynamics implementation.
+Claim ARCH-PURPOSE-02 · declared · stated-purpose · Common
+Evidence (descriptive behavior): `doc:GRHayLHD/doc/documentation.tex#section=Introduction`
+
+The CCL declares implementation `GRHayLHD` and inherits ADMBase, Tmunubase, HydroBase,
+and GRHayLib.
+Claim ARCH-SURFACE-01 · declared · cactus-interface · Common
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/interface.ccl#implementation=GRHayLHD`, `ccl:GRHayLHD/interface.ccl#inherits=ADMBase, Tmunubase, HydroBase, GRHayLib`
+
+The interface declares both includes. The
+[MoL registration leaf](../integration/adm-mol-tmunu-contracts.md#mol-registration-classes)
+identifies the function prototypes and uses.
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/interface.ccl#uses-include=Symmetry.h`, `ccl:GRHayLHD/interface.ccl#uses-include=GRHayLib.h`
+
+The configuration requires HDF5. Header resolution and library linkage require a
+configured build.
+Claim ARCH-SURFACE-02 · declared · cactus-interface · Common
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/configuration.ccl#requirement=HDF5`
 
 ### Checked-in compilation surface
 
-Root `SUBDIRS` names `Hybrid`, `HybridEntropy`, `Tabulated`, and
-`TabulatedEntropy`. Root `SRCS` lists metric derivative/interpolation support,
-stress-energy computation, both HydroBase velocity converters, symmetry setup,
-and MoL registration. Every variant `SRCS` lists
-`conservs_to_prims.c`, `evaluate_fluxes_rhs.c`,
-`evaluate_sources_rhs.c`, `outer_boundaries.c`,
-`perturb_conservatives.c`, `perturb_primitives.c`, and
-`prims_to_conservs.c`. Identical filenames do not imply identical bodies; all
-four families require independent inspection.
+Root `SUBDIRS` names Hybrid, HybridEntropy, Tabulated, and TabulatedEntropy. Root
+`SRCS` lists the metric derivative and face interpolation helpers, stress-energy
+computation, both HydroBase velocity converters, symmetry setup, and MoL registration.
+Claim ARCH-BUILD-01 · declared · build-surface · Common
+Evidence (descriptive behavior): `build:GRHayLHD/src/make.code.defn#field=SRCS`, `build:GRHayLHD/src/make.code.defn#field=SUBDIRS`
+
+Each variant lists the same seven filenames for Con2Prim, flux RHS, source RHS,
+outer boundaries, conservative perturbations, primitive perturbations, and Prim2Con.
+Inspect the mode-specific C bodies independently.
+
+| Mode | Source list |
+| --- | --- |
+| Hybrid/Simple | Hybrid (Claim ARCH-BUILD-02 · declared · build-surface · Hybrid/Simple) (Ev: `build:GRHayLHD/src/Hybrid/make.code.defn#field=SRCS`) |
+| Hybrid/Simple+Entropy | HybridEntropy (Claim ARCH-BUILD-03 · declared · build-surface · Hybrid/Simple+Entropy) (Ev: `build:GRHayLHD/src/HybridEntropy/make.code.defn#field=SRCS`) |
+| Tabulated | Tabulated (Claim ARCH-BUILD-04 · declared · build-surface · Tabulated) (Ev: `build:GRHayLHD/src/Tabulated/make.code.defn#field=SRCS`) |
+| Tabulated+Entropy | TabulatedEntropy (Claim ARCH-BUILD-05 · declared · build-surface · Tabulated+Entropy) (Ev: `build:GRHayLHD/src/TabulatedEntropy/make.code.defn#field=SRCS`) |
 
 ### Non-magnetic contract
 
-Documentation supplies purpose-level authority. Visible C routines strengthen
-only a narrower implementation observation: routines that construct local
-`ghl_primitive_quantities` repeatedly set `BU[0..2]` to zero. No local
-interface group, storage clause, scheduled operation, or build unit introduces
-magnetic evolution. Magnetic reconstruction, induction, gauge, and EM
-boundaries therefore remain outside this KB branch.
-
-## Caveats
-
-- GRHayLib feature semantics and HDF5 discovery/link behavior are delegated and
-  unverified externally.
-- README says GRHayLHD supports "most features" and "all Con2Prim routines";
-  these are statements of intent, not an exhaustive local API proof.
-- Variant boundary headers describe the hydro boundary sequence, not magnetic
-  stages.
-- Static manifests prove checked-in source listing only, not compilation.
+Prim2Con carriers and the stress-energy routine visibly set all three magnetic
+components to zero. The local interface, schedule, and build lists expose hydrodynamic
+evolution.
+Evidence (descriptive behavior): `c:GRHayLHD/src/Hybrid/prims_to_conservs.c#symbol=GRHayLHD_hybrid_prims_to_conservs`, `c:GRHayLHD/src/compute_Tmunu.c#symbol=GRHayLHD_compute_Tmunu`
 
 ## Sources
 
 - [README](../../../GRHayLHD/README)
-- [ThornGuide source](../../../GRHayLHD/doc/documentation.tex)
-- [Interface declarations](../../../GRHayLHD/interface.ccl)
-- [Configuration declaration](../../../GRHayLHD/configuration.ccl)
-- [Root build manifest](../../../GRHayLHD/src/make.code.defn)
-- Variant build manifests: [Hybrid](../../../GRHayLHD/src/Hybrid/make.code.defn),
-  [HybridEntropy](../../../GRHayLHD/src/HybridEntropy/make.code.defn),
-  [Tabulated](../../../GRHayLHD/src/Tabulated/make.code.defn), and
-  [TabulatedEntropy](../../../GRHayLHD/src/TabulatedEntropy/make.code.defn)
+- [configuration.ccl](../../../GRHayLHD/configuration.ccl)
+- [documentation.tex](../../../GRHayLHD/doc/documentation.tex)
+- [interface.ccl](../../../GRHayLHD/interface.ccl)
+- [src/Hybrid/make.code.defn](../../../GRHayLHD/src/Hybrid/make.code.defn)
+- [prims_to_conservs.c](../../../GRHayLHD/src/Hybrid/prims_to_conservs.c)
+- [src/HybridEntropy/make.code.defn](../../../GRHayLHD/src/HybridEntropy/make.code.defn)
+- [src/Tabulated/make.code.defn](../../../GRHayLHD/src/Tabulated/make.code.defn)
+- [src/TabulatedEntropy/make.code.defn](../../../GRHayLHD/src/TabulatedEntropy/make.code.defn)
+- [compute_Tmunu.c](../../../GRHayLHD/src/compute_Tmunu.c)
+- [src/make.code.defn](../../../GRHayLHD/src/make.code.defn)
 
-## Related Pages
+## See Also
 
-- [Variables and Storage](variables-and-storage.md)
+- See also: [Variables and Storage](variables-and-storage.md)
