@@ -142,6 +142,7 @@ Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#sch
 
 HybridEntropy recovery declares the proxy output without an entry-state read.
 Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_entropy_conservs_to_prims`
+
 Both Hybrid Prim2Con placements declare velocity reads.
 Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_prims_to_conservs?occurrence=1`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hybrid_prims_to_conservs?occurrence=2`
 

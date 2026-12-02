@@ -64,8 +64,10 @@ root determinant. Thus centering and undensitization occur together. The
 routine finishes by invoking the symmetry helper for centered and staggered B
 with B-component parity arrays and component staggering.
 Evidence (descriptive behavior): `c:IllinoisGRMHD/src/compute_B_and_Bstagger_from_A.c#symbol=IllinoisGRMHD_compute_B_and_Bstagger_from_A`
+
 The header declares the symmetry helper's parity array and staggering arguments.
 Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/IllinoisGRMHD.h#prototype=IllinoisGRMHD_set_symmetry_gzs_staggered`
+
 See the [local header surface](../architecture/cactus-surface-and-build.md#local-header-surface)
 for the adjacent reconstruction indices.
 

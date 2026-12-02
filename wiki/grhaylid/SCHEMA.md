@@ -33,8 +33,9 @@ Place `Claim ID · status · kind · applicability` directly between the asserti
 and its evidence line. Put the metadata in parentheses before an inline evidence
 tag in a table cell. Use comma-separated aliases for former claim IDs and
 comma-separated modes for compound applicability. Name each ID or former ID only
-once in the branch, at its defining occurrence. Existing path-based IDs used the
-namespace, topic and filename stem joined by periods.
+once in the branch, at its defining occurrence. Start each ID or alias with
+an uppercase letter, use only uppercase letters, digits, and hyphens, and end it
+with a hyphen and digits.
 
 ## Claim Authority
 

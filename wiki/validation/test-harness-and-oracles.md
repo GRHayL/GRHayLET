@@ -15,7 +15,7 @@ require execution evidence.
 ### `test.ccl` contract
 
 Thorn-wide tolerances are `ABSTOL 1e-11` and `RELTOL 1e-11`.
-Evidence (CI behavior): `test:IllinoisGRMHD/test/test.ccl#setting=ABSTOL`, `test:IllinoisGRMHD/test/test.ccl#setting=RELTOL`
+Evidence (descriptive behavior): `test:IllinoisGRMHD/test/test.ccl#setting=ABSTOL`, `test:IllinoisGRMHD/test/test.ccl#setting=RELTOL`
 
 | Declaration | State | Process setting |
 | --- | --- | --- |
@@ -76,11 +76,11 @@ regenerate or overwrite them.
 The Balsara4 TEST block is commented and the tracked case has no oracle directory. Its
 shipped inputs remain discoverable in the
 [case matrix](balsara-and-tov-cases.md#balsara-exampletest-matrix).
-Evidence (CI behavior): `test:IllinoisGRMHD/test/test.ccl#commented-case=Balsara4`
+Evidence (descriptive behavior): `test:IllinoisGRMHD/test/test.ccl#commented-case=Balsara4`
 
 There is no magnetizedTOV block with per-case tolerances or a process-count setting in
 this test declaration file.
-Evidence (CI behavior): `test:IllinoisGRMHD/test/test.ccl#file`, `par:IllinoisGRMHD/test/magnetizedTOV.par#file`
+Evidence (descriptive behavior): `test:IllinoisGRMHD/test/test.ccl#file`, `par:IllinoisGRMHD/test/magnetizedTOV.par#file`
 
 ## Sources
 

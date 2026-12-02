@@ -19,10 +19,9 @@ leaves and IDs in the same change.
 
 ## Verify Safely
 
-Run both canonical lint modes as described in [checks](lint/CHECKS.md)
-and review claim semantics against the owning thorn. Use disposable external
-fixtures for negative checks. Inspect checked-in inputs and observations
-in place and preserve them.
+Follow the [shared safe verification](../workflows.md#safe-verification) and run
+both canonical lint modes as described in [checks](lint/CHECKS.md). Review claim
+semantics against `GRHayLID/**` and keep its sources intact.
 
 ## Publication
 

@@ -31,7 +31,7 @@ checks destination storage.
 Evidence (scientific/interface requirement): `c:GRHayLID/src/ParamCheck.c#symbol=GRHayLID_ParamCheck`, `c:GRHayLID/src/ComputeEntropy.c#symbol=GRHayLID_compute_entropy_tabulated`
 
 See the [native proxy default](../integration/parameters-and-configurations.md#beta-and-entropy-controls)
-and the [shared keyword declaration](../integration/hydrobase-keyword-extensions.md#producer-matrix).
+and the [shared keyword declaration](../integration/hydrobase-keyword-extensions.md#hydrobase-keyword-declarations).
 Recheck the keyword against the schedule guard and the local opt-in against the
 native proxy body.
 

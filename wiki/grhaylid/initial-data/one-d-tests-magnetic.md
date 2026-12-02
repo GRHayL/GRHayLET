@@ -13,8 +13,10 @@ half-cell offsets.
 
 The body requires both GRHayLID magnetic selectors, active storage for Avec, Bvec, and
 the metric, and the identity spatial metric. The
-[keyword contract](../integration/hydrobase-keyword-extensions.md#producer-matrix)
-covers both selectors and the schedule gate.
+[producer matrix](../integration/hydrobase-keyword-extensions.md#producer-matrix)
+covers both selectors, and the
+[declared schedule](../architecture/schedule-lifecycle.md#scheduled-operations)
+gives the gate.
 Claim ONE-D-TESTS-MAGNETIC-01 · visible-implementation · visible-dataflow · HydroTest1D+Magnetic
 Evidence (descriptive behavior): `c:GRHayLID/src/1D_tests_magnetic_data.c#symbol=GRHayLID_1D_tests_magnetic_data`, `ccl:GRHayLID/param.ccl#parameter=initial_Avec`, `ccl:GRHayLID/param.ccl#parameter=initial_Bvec`
 

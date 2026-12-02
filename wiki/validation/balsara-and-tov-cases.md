@@ -8,8 +8,9 @@
 The shipped examples and authored test inputs cover five Balsara cases
 and one magnetized TOV case. The grids, integration settings, and requested
 outputs describe those configuration files. Follow the
-[test inventory](test-harness-and-oracles.md#visible-gaps) for harness coverage
-and its limits.
+[test declarations](test-harness-and-oracles.md#testccl-contract) for harness
+coverage and the [visible gaps](test-harness-and-oracles.md#visible-gaps) for
+its limits.
 
 ## Detail
 
@@ -42,7 +43,10 @@ explicitly sets `EM_BC`, `Convert_to_HydroBase_every`, or `evolve_entropy`.
 | Balsara4 | same as Balsara1; additionally sets `GRHayLib::max_Lorentz_factor=25` (Ev: `par:IllinoisGRMHD/par/Balsara4.par#file`) | x `[-0.5,0.5]`, y/z `[-0.005,0.005]`; cells `20x16x16`; RK2; 2 iterations; output every 2; same Lorentz setting (Ev: `par:IllinoisGRMHD/test/Balsara4.par#file`) | configured same eight profiles |
 | Balsara5 | x `[-0.5,0.8]`, y/z `[-0.5,0.5]`; same spacing; RK4; final time `0.55`; output every 1760 (Ev: `par:IllinoisGRMHD/par/Balsara5.par#file`) | same thin grid as Balsara1; RK2; 10 iterations; output every 10 (Ev: `par:IllinoisGRMHD/test/Balsara5.par#file`) | same eight profiles |
 
-For Balsara4's commented test declaration, other harness settings, and stored profile coverage, see the [test inventory](test-harness-and-oracles.md#visible-gaps).
+See the [test declarations](test-harness-and-oracles.md#testccl-contract)
+for active and commented harness settings, including Balsara4's, and the
+[file-role inventory](test-harness-and-oracles.md#file-role-inventory) for
+stored profile coverage.
 
 ### Magnetized TOV shape
 

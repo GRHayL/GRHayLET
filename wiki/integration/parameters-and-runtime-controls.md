@@ -95,7 +95,8 @@ Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/param.ccl#parame
 
 - `update_Tmunu`, rescaling, velocity conversion, and cadence:
   [ingress normalization](hydrobase-grhaylib-and-tmunu.md#hydrobase-ingress),
-  [egress and cadence](hydrobase-grhaylib-and-tmunu.md#hydrobase-egress-and-cadence),
+  [egress](hydrobase-grhaylib-and-tmunu.md#hydrobase-egress-and-cadence),
+  [cadence](hydrobase-grhaylib-and-tmunu.md#diagnostic-consumers-and-legacy-cadence),
   and [Tmunu handoff](hydrobase-grhaylib-and-tmunu.md#tmunu-handoff).
   Recheck the guards and consuming schedules when the declarations change.
 - EOS/entropy family schedule selection:

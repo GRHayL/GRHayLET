@@ -16,13 +16,13 @@ internals.
 
 ### Declared dependency boundary
 
-- `configuration.ccl` requires HDF5 and GRHayL.
-- `interface.ccl` inherits `ADMBase`, `Tmunubase`, `HydroBase`, and
-  `GRHayLib`, and consumes `GRHayLib.h`.
-- Calls named `ghl_*` below are opaque external calls at this scope. Local
-  argument preparation and result writes are visible; library algorithms and
-  guarantees are not.
-Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/configuration.ccl#requirement=HDF5 GRHayL`, `ccl:IllinoisGRMHD/interface.ccl#inherits=ADMBase, Tmunubase, HydroBase, GRHayLib`
+`configuration.ccl` requires HDF5 and GRHayL. `interface.ccl` inherits
+`ADMBase`, `Tmunubase`, `HydroBase`, and `GRHayLib`, and consumes `GRHayLib.h`.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/configuration.ccl#requirement=HDF5 GRHayL`, `ccl:IllinoisGRMHD/interface.ccl#inherits=ADMBase, Tmunubase, HydroBase, GRHayLib`, `ccl:IllinoisGRMHD/interface.ccl#uses-include=GRHayLib.h`
+
+Calls named `ghl_*` below are opaque external calls at this scope. Local
+argument preparation and result writes are visible; library algorithms and
+guarantees are not.
 
 ### HydroBase ingress
 
@@ -87,8 +87,14 @@ and leakage internals remain unverified here.
 
 ### Diagnostic consumers and legacy cadence
 
-IllinoisGRMHD installs no startup check that rejects smallbPoynET and cannot
-identify a consumer's revision. A consumer reads the exported `Bvec` as
+IllinoisGRMHD declares two `CCTK_WRAGH` routines.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_check_eos_support`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_backward_compatible_initialize`
+
+Neither routine body checks for smallbPoynET.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/check_eos_support.c#symbol=IllinoisGRMHD_check_eos_support`, `c:IllinoisGRMHD/src/backward_compatible_initialize.c#symbol=IllinoisGRMHD_backward_compatible_initialize`
+
+The ThornGuide states that IllinoisGRMHD cannot detect the installed
+smallbPoynET revision and rejects none. A consumer reads the exported `Bvec` as
 the canonical normalized field and must not divide it by `sqrt(4*pi)` again.
 The ThornGuide documents that the updated smallbPoynET diagnostic follows this
 convention, that earlier smallbPoynET revisions do not, and that a diagnostic
@@ -161,6 +167,8 @@ Impact (illinoisgrmhd-example-parfiles): Reconcile Balsara import normalization 
 - [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
 - [prims_to_conservs.c](../../IllinoisGRMHD/src/HybridEntropy/prims_to_conservs.c)
 - [MoL_registration.c](../../IllinoisGRMHD/src/MoL_registration.c)
+- [backward_compatible_initialize.c](../../IllinoisGRMHD/src/backward_compatible_initialize.c)
+- [check_eos_support.c](../../IllinoisGRMHD/src/check_eos_support.c)
 - [compute_Tmunu.c](../../IllinoisGRMHD/src/compute_Tmunu.c)
 - [convert_HydroBase_to_IllinoisGRMHD.c](../../IllinoisGRMHD/src/convert_HydroBase_to_IllinoisGRMHD.c)
 - [convert_IllinoisGRMHD_to_HydroBase.c](../../IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c)

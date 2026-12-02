@@ -51,6 +51,8 @@ subject to repository rules. Borda adds no filename restriction. Mentioning,
 auditing, or editing the skill does not activate it. Produce one document.
 Any code changes appear there as proposed patches. Borda has its own procedure.
 
+## Dialectic and Trialectic
+
 Use the [dialectic](.agents/skills/dialectic/SKILL.md) or
 [trialectic](.agents/skills/trialectic/SKILL.md) skill on explicit request or
 when repository policy requires it. The

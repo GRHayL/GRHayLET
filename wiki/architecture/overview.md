@@ -40,10 +40,10 @@ Evidence (descriptive behavior): `doc:IllinoisGRMHD/README#section=REQUIRED CITA
 - `src/Hybrid`, `HybridEntropy`, `Tabulated`, and `TabulatedEntropy` contain
   parallel conversion, recovery, boundary, perturbation, source, and flux
   implementations.
-- `par/` contains shipped examples. The [test declaration and file roles](../validation/test-harness-and-oracles.md#testccl-contract)
-  distinguish the inputs, checked-in companions, and reference outputs.
-  See the [stored profiles](../validation/test-harness-and-oracles.md#file-role-inventory)
-  for the limits of that evidence.
+- `par/` contains shipped examples. The [test declaration](../validation/test-harness-and-oracles.md#testccl-contract)
+  and [file roles](../validation/test-harness-and-oracles.md#file-role-inventory)
+  distinguish the inputs, checked-in companions, and reference outputs and give
+  the limits of that evidence.
 
 The build declares the common inputs and recursive families. The configuration requires
 HDF5 and GRHayL.
