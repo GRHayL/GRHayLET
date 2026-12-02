@@ -1834,8 +1834,8 @@ def gr_occurrence_count(path, scheme, key, value, query):
         directive = "define" if key == "name" else "ifndef"
         return len(re.findall(rf"^[ \t]*#[ \t]*{directive}[ \t]+{escaped}\b", masked, re.MULTILINE))
     if scheme == "build":
-        pattern = rf"^[ \t]*{escaped}[ \t]*="
-    elif scheme == "par":
+        return len(re.findall(rf"^[ \t]*{escaped}[ \t]*=", text, re.MULTILINE))
+    if scheme == "par":
         pattern = rf"^[ \t]*{escaped}[ \t]*="
     elif scheme == "test":
         if key == "setting":
@@ -1844,9 +1844,9 @@ def gr_occurrence_count(path, scheme, key, value, query):
             active = re.sub(r"#[^\n]*", "", text)
             # Top-level tolerance settings exclude settings inside TEST braces.
             top_level = re.sub(r"\{[^{}]*\}", "", active)
-            return len(re.findall(rf"^[ \t]*{escaped}[ \t]+\S+", top_level, re.MULTILINE))
+            return len(re.findall(rf"^[ \t]*{escaped}[ \t]+\S+", top_level, re.MULTILINE | re.IGNORECASE))
         comment = r"\#[ \t]*" if key == "commented-case" else ""
-        pattern = rf"^[ \t]*{comment}TEST[ \t]+{escaped}[ \t]*(?:\{{|#|$)"
+        return len(re.findall(rf"^[ \t]*{comment}(?i:TEST)[ \t]+{escaped}[ \t]*(?:\{{|#|$)", text, re.MULTILINE))
     else:
         pattern = rf"(?:^|\s)(?:dataset|name)[ \t]*[:=][ \t]*{escaped}(?:\s|$)"
     return len(re.findall(pattern, text, re.MULTILINE | re.IGNORECASE))

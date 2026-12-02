@@ -80,7 +80,7 @@ Evidence (scientific/interface requirement): `macro:GRHayLID/src/GRHayLID.h#name
 The [wave-amplitude check](../initial-data/one-d-tests-hydro.md#sound-wave-and-eos)
 excludes the upper endpoint accepted by the CCL range. The gas and sphere
 domain checks require strictly positive density and temperature for each tuple.
-The sphere body also checks radius and combined velocity speed.
+The sphere body also checks nonnegative radius and strictly subluminal Cartesian interior velocity.
 
 The [native entropy body](../initial-data/entropy-computation.md#native-proxy-representation)
 defines the compatible-consumer guard. See the [validation inventory](../validation/coverage-gaps.md)

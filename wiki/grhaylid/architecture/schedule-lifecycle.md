@@ -32,11 +32,17 @@ They and beta precede `HydroBase_Prim2ConInitial`. See the
 for the separate guarded shared-field declaration.
 Evidence (scientific/interface requirement): `ccl:GRHayLID/schedule.ccl#schedule-alias=impose_beta_equilibrium`, `ccl:GRHayLID/schedule.ccl#schedule=GRHayLID_compute_entropy_hybrid`, `ccl:GRHayLID/schedule.ccl#schedule=GRHayLID_compute_entropy_tabulated`
 
-The magnetic group also requires `initialize_magnetic_quantities`. ParamCheck checks
-local producer compatibility and diagnoses unsupported entropy EOS selections. See the
+For `HydroTest1D`, `GRHayLID_1D_tests_magnetic_data` is an optional C routine
+scheduled in `HydroBase_Initial` after `GRHayLID_1D_tests_hydro_data` only when
+`initialize_magnetic_quantities` and both local magnetic selectors are enabled; the
+hydro declaration remains active without it.
+Evidence (scientific/interface requirement): `ccl:GRHayLID/schedule.ccl#schedule=GRHayLID_1D_tests_hydro_data`, `ccl:GRHayLID/schedule.ccl#schedule=GRHayLID_1D_tests_magnetic_data`, `ccl:GRHayLID/param.ccl#parameter=initialize_magnetic_quantities`
+
+ParamCheck checks local producer compatibility and diagnoses unsupported entropy EOS
+selections. See the
 [selector matrix](../integration/hydrobase-keyword-extensions.md#producer-matrix) for
 the full guard conditions.
-Evidence (descriptive behavior): `ccl:GRHayLID/param.ccl#parameter=initialize_magnetic_quantities`, `c:GRHayLID/src/ParamCheck.c#symbol=GRHayLID_ParamCheck`
+Evidence (descriptive behavior): `c:GRHayLID/src/ParamCheck.c#symbol=GRHayLID_ParamCheck`
 
 These declarations leave framework storage, alias resolution, and execution to
 configured evidence.

@@ -19,18 +19,17 @@ also feed magnetic induction, whose algorithm belongs to Magnetics.
 `IllinoisGRMHD_evaluate_sources_rhs` has no internal predecessor, and
 `IllinoisGRMHD_evaluate_fluxes_rhs` is declared after it. Thus
 source-before-flux is a schedule declaration, not an observed runtime trace.
-All four family source functions set `rho_star_rhs` and enabled advected-extra
-RHS values to zero, also zero `phitilde_rhs` and all three A RHS arrays, then
-write tau and momentum source values. Flux functions subsequently add
-directional differences.
-Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_evaluate_sources_rhs`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_evaluate_fluxes_rhs`
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_RHS`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_evaluate_sources_rhs`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_evaluate_fluxes_rhs`
 
 ### Metric and source stage
 
-Over interior points, each `*_evaluate_sources_rhs` function initializes ADM
-metric and extrinsic-curvature records and assembles family primitives. It
-limits velocity/computes `u0`, then calls
-`ghl_calculate_source_terms` with three metric-derivative records.
+Over interior points, each `*_evaluate_sources_rhs` function zeroes
+`rho_star_rhs`, any enabled advected-extra RHS fields, `phitilde_rhs`, and all
+three A RHS arrays (`Ax_rhs`, `Ay_rhs`, `Az_rhs`). It then initializes ADM
+metric and extrinsic-curvature records, assembles family primitives, limits
+velocity/computes `u0`, calls `ghl_calculate_source_terms` with three
+metric-derivative records, and assigns returned tau and momentum source values
+(`tau_rhs`, `Stilde{x,y,z}_rhs`).
 
 `IllinoisGRMHD_compute_metric_derivs` uses the header's four-point centered
 `COMPUTE_DERIV` stencil on lapse, shift, and six spatial-metric components in
@@ -39,10 +38,10 @@ These implementation facts do not establish a measured convergence order.
 
 | Family | Metric and source initialization |
 | --- | --- |
-| Hybrid | Source kernel (Ev: `c:IllinoisGRMHD/src/Hybrid/evaluate_sources_rhs.c#symbol=IllinoisGRMHD_hybrid_evaluate_sources_rhs`) |
-| HybridEntropy | Source kernel (Ev: `c:IllinoisGRMHD/src/HybridEntropy/evaluate_sources_rhs.c#symbol=IllinoisGRMHD_hybrid_entropy_evaluate_sources_rhs`) |
-| Tabulated | Source kernel (Ev: `c:IllinoisGRMHD/src/Tabulated/evaluate_sources_rhs.c#symbol=IllinoisGRMHD_tabulated_evaluate_sources_rhs`) |
-| TabulatedEntropy | Source kernel (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/evaluate_sources_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_evaluate_sources_rhs`) |
+| Hybrid | Zeroes core hydro/EM RHS arrays; assigns tau/momentum sources (Ev: `c:IllinoisGRMHD/src/Hybrid/evaluate_sources_rhs.c#symbol=IllinoisGRMHD_hybrid_evaluate_sources_rhs`) |
+| HybridEntropy | Also zeroes `ent_star_rhs`; assigns tau/momentum sources (Ev: `c:IllinoisGRMHD/src/HybridEntropy/evaluate_sources_rhs.c#symbol=IllinoisGRMHD_hybrid_entropy_evaluate_sources_rhs`) |
+| Tabulated | Also zeroes `Ye_star_rhs`; assigns tau/momentum sources (Ev: `c:IllinoisGRMHD/src/Tabulated/evaluate_sources_rhs.c#symbol=IllinoisGRMHD_tabulated_evaluate_sources_rhs`) |
+| TabulatedEntropy | Also zeroes `ent_star_rhs` and `Ye_star_rhs`; assigns tau/momentum sources (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/evaluate_sources_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_evaluate_sources_rhs`) |
 
 ### Directional flux stage
 
@@ -78,12 +77,12 @@ applying the abort policy; TabulatedEntropy has no donor retry. Entropy
 families carry entropy flux, and tabulated families carry electron-fraction
 flux.
 
-| Family | RHS differences | Directional face state and flux |
+| Family | Directional dispatch | Face flux and RHS accumulation |
 | --- | --- | --- |
-| Hybrid | Update (Ev: `c:IllinoisGRMHD/src/Hybrid/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_evaluate_fluxes_rhs`) | Face calculator (Ev: `c:IllinoisGRMHD/src/Hybrid/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_calculate_flux_dir_rhs`) |
-| HybridEntropy | Update (Ev: `c:IllinoisGRMHD/src/HybridEntropy/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_entropy_evaluate_fluxes_rhs`) | Face calculator (Ev: `c:IllinoisGRMHD/src/HybridEntropy/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_entropy_calculate_flux_dir_rhs`) |
-| Tabulated | Update (Ev: `c:IllinoisGRMHD/src/Tabulated/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_evaluate_fluxes_rhs`) | Face calculator (Ev: `c:IllinoisGRMHD/src/Tabulated/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_calculate_flux_dir_rhs`) |
-| TabulatedEntropy | Update (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_evaluate_fluxes_rhs`) | Face calculator (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_calculate_flux_dir_rhs`) |
+| Hybrid | Directional driver (Ev: `c:IllinoisGRMHD/src/Hybrid/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_evaluate_fluxes_rhs`) | Face flux and RHS update (Ev: `c:IllinoisGRMHD/src/Hybrid/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_calculate_flux_dir_rhs`) |
+| HybridEntropy | Directional driver (Ev: `c:IllinoisGRMHD/src/HybridEntropy/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_entropy_evaluate_fluxes_rhs`) | Face flux and RHS update (Ev: `c:IllinoisGRMHD/src/HybridEntropy/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_entropy_calculate_flux_dir_rhs`) |
+| Tabulated | Directional driver (Ev: `c:IllinoisGRMHD/src/Tabulated/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_evaluate_fluxes_rhs`) | Face flux and RHS update (Ev: `c:IllinoisGRMHD/src/Tabulated/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_calculate_flux_dir_rhs`) |
+| TabulatedEntropy | Directional driver (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_evaluate_fluxes_rhs`) | Face flux and RHS update (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_calculate_flux_dir_rhs`) |
 
 ### Shared reconstruction and induction handoff
 

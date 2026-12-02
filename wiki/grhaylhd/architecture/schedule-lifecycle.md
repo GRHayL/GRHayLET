@@ -15,22 +15,22 @@ source then flux RHS groups in `MoL_CalcRHS`, and optional HydroBase output at
 
 ### Phase graph
 
-`MoL_Register` schedules `GRHayLHD_RegisterVars` with `META`.
+GRHayLHD schedules `GRHayLHD_RegisterVars` in `MoL_Register` with `META`.
 Claim ARCH-LIFE-01 · declared · schedule-intent · Common
 Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_RegisterVars`
 
-`BASEGRID` schedules `GRHayLHD_InitSymBound`.
+GRHayLHD schedules `GRHayLHD_InitSymBound` at `BASEGRID`.
 Claim ARCH-LIFE-02 · declared · schedule-intent · Common
 Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_InitSymBound`
 
-`HydroBase_Prim2ConInitial` declares `GRHayLHD_Prim2Con2Prim`. In that group, the
+GRHayLHD schedules `GRHayLHD_Prim2Con2Prim` in `HydroBase_Prim2ConInitial`. In that group, the
 [forward converter](../integration/hydrobase-velocity-conversion.md#declared-schedule-contexts)
 precedes optional primitive perturbation and Prim2Con. Initial recovery follows
 Prim2Con.
 Claim ARCH-LIFE-03 · declared · schedule-intent · Common
 Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_Prim2Con2Prim`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_perturb_primitives?context=GRHayLHD_Prim2Con2Prim`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_conservs_to_prims?context=GRHayLHD_Prim2Con2Prim`
 
-`HydroBase_Con2Prim` declares `GRHayLHD_Con2Prim`. In that group, recovery follows
+GRHayLHD schedules `GRHayLHD_Con2Prim` in `HydroBase_Con2Prim`. In that group, recovery follows
 the conservative sync and primitive outer boundaries follow recovery.
 Claim ARCH-LIFE-04 · declared · schedule-intent · Common
 Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_Con2Prim`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_conservs_to_prims?context=GRHayLHD_Con2Prim`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_outer_boundaries`
@@ -39,17 +39,17 @@ The group first syncs the active conservatives. Any conservative perturbation
 is declared between that sync and recovery.
 Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_sync_conservatives`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_perturb_conservatives`
 
-`AddToTmunu` declares the optional Tmunu contribution. The
+GRHayLHD schedules the optional Tmunu contribution in `AddToTmunu`. The
 [Tmunu lifecycle](../integration/adm-mol-tmunu-contracts.md#lifecycle-and-status-handling)
 defines the registration and steering limit.
 Claim ARCH-LIFE-05 · declared · schedule-intent · Common
 Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_compute_Tmunu`
 
-`MoL_CalcRHS` declares `GRHayLHD_RHS`, with fluxes after sources. After flux, see the
+GRHayLHD schedules `GRHayLHD_RHS` in `MoL_CalcRHS`, with fluxes after sources. After flux, see the
 [leakage refresh](../integration/hydrobase-velocity-conversion.md#declared-schedule-contexts).
 See the same leaf for reverse conversion after initial recovery and in analysis.
 Claim ARCH-LIFE-06 · declared · schedule-intent · Common
-Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_RHS`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_evaluate_fluxes_rhs`
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_RHS`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_evaluate_sources_rhs`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_evaluate_fluxes_rhs`
 
 ### Declared data movement
 

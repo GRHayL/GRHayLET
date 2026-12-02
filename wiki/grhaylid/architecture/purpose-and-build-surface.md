@@ -50,9 +50,12 @@ external ABI compatibility open.
 Claim PURPOSE-AND-BUILD-SURFACE-05, GRHAYLIB-CONTRACT-02 · visible-implementation · visible-dataflow · Common
 Evidence (descriptive behavior): `macro:GRHayLID/src/GRHayLID.h#ifndef=CCTK_REAL_PRECISION_8`, `macro:GRHayLID/src/GRHayLID.h#include=GRHayLib.h`
 
-The header provides finite identity-metric checks, effective table bounds checks, and
-storage guards. Its `CHECK_PARAMETER` macro reports the local `-1` sentinel. Follow the
+The header provides active-storage guards, finite Cartesian identity-metric checks, and
+effective density, electron-fraction, and temperature table bounds checks. Follow the
 calling routine for subsequent domain checks.
+Evidence (scientific/interface requirement): `c:GRHayLID/src/GRHayLID.h#symbol=GRHayLID_require_storage`, `c:GRHayLID/src/GRHayLID.h#symbol=GRHayLID_check_flat_metric`, `c:GRHayLID/src/GRHayLID.h#symbol=GRHayLID_check_table_state`
+
+Its `CHECK_PARAMETER` macro reports the local `-1` sentinel.
 Evidence (scientific/interface requirement): `macro:GRHayLID/src/GRHayLID.h#name=CHECK_PARAMETER`
 
 ## Sources

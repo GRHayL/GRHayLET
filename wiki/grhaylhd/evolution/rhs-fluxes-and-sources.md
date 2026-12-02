@@ -16,10 +16,11 @@ differences to RHS.
 
 ### Declared ordering
 
-`MoL_CalcRHS` declares `GRHayLHD_RHS`. The source group has no local `after` clause.
-The flux group explicitly follows the source group.
+GRHayLHD schedules `GRHayLHD_RHS` in `MoL_CalcRHS`. Within `GRHayLHD_RHS`, the
+source group has no local `after` clause, and the flux group explicitly follows
+the source group.
 Claim EV-RHS-01 · declared · schedule-intent · Common
-Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_evaluate_fluxes_rhs`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_evaluate_sources_rhs`
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_RHS`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_evaluate_sources_rhs`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_evaluate_fluxes_rhs`
 
 ### Ghost-zone precondition
 
