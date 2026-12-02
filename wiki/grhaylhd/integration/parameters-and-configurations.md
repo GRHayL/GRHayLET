@@ -43,11 +43,13 @@ leaves the run's entropy value unresolved.
 
 ### Five configuration roles
 
-The time-terminated Balsara0 example activates GRHayLib, GRHayLHD, and GRHayLID,
-chooses Simple EOS and copy boundaries, and requests generated parfile output. Its role
-is a shipped example.
+The time-terminated Balsara0 example chooses Simple EOS and copy boundaries, and
+requests generated parfile output. Its role is a shipped example.
 Claim INT-PAR-03 · checked-in-observation · shipped-configuration · Common
-Evidence (descriptive behavior): `par:GRHayLHD/par/Balsara0.par#parameter=GRHayLib::EOS_type`, `par:GRHayLHD/par/Balsara0.par#parameter=GRHayLHD::Matter_BC`, `par:GRHayLHD/par/Balsara0.par#parameter=IOUtil::parfile_write`
+Evidence (descriptive behavior): `par:GRHayLHD/par/Balsara0.par#parameter=Cactus::terminate`, `par:GRHayLHD/par/Balsara0.par#parameter=GRHayLib::EOS_type`, `par:GRHayLHD/par/Balsara0.par#parameter=GRHayLHD::Matter_BC`, `par:GRHayLHD/par/Balsara0.par#parameter=IOUtil::parfile_write`
+
+Its `ActiveThorns` lines activate GRHayLib, GRHayLHD, and GRHayLID.
+Evidence (descriptive behavior): `par:GRHayLHD/par/Balsara0.par#file`
 
 The authored TOV input omits explicit assignments to the local controls above. Its
 shared EOS and backup assignments, the authored Balsara0 input, and both companions are

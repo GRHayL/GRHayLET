@@ -18,8 +18,9 @@ damping input.
 Every family `*_evaluate_fluxes_rhs` has the same magnetic call structure.
 After each directional hydro reconstruction it uses the shared reconstruction
 helper for transverse staggered B and already reconstructed velocities
-`vxr/vyr/vzr/vxl/vyl/vzl`. Successful first-loop calls cache speed-limited
-face velocities; failed calls retain the original values. The transverse
+`vxr/vyr/vzr/vxl/vyl/vzl`. Successful first-loop limiter calls in the
+[directional calculators](../evolution/reconstruction-fluxes-and-sources.md#directional-flux-stage)
+cache speed-limited face velocities; failed calls retain the original values. The transverse
 reconstruction does not limit its output velocities, so edge admissibility
 is not guaranteed.
 

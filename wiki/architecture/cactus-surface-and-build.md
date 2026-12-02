@@ -18,18 +18,22 @@ a successful or transitively complete build.
 The HDF5 and GRHayL requirement is a single declaration.
 Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/configuration.ccl#requirement=HDF5 GRHayL`
 
-`interface.ccl` declares `implements: IllinoisGRMHD`; inherits `ADMBase`,
-`Tmunubase`, `HydroBase`, and `GRHayLib`; and uses `Symmetry.h` and
-`GRHayLib.h`. It declares used aliases `Driver_SelectVarForBC`,
-`Driver_SelectGroupForBC`, `GetRefinementLevel`, `MoLRegisterEvolved`,
-`MoLRegisterEvolvedGroup`, `MoLRegisterConstrainedGroup`, and
-`MoLRegisterSaveAndRestoreGroup`.
+`interface.ccl` declares `implements: IllinoisGRMHD` and inherits `ADMBase`,
+`Tmunubase`, `HydroBase`, and `GRHayLib`.
 Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#implementation=IllinoisGRMHD`, `ccl:IllinoisGRMHD/interface.ccl#inherits=ADMBase, Tmunubase, HydroBase, GRHayLib`
+
+It uses the driver aliases `Driver_SelectVarForBC`, `Driver_SelectGroupForBC`, and
+`GetRefinementLevel`.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#uses-function=Driver_SelectVarForBC`, `ccl:IllinoisGRMHD/interface.ccl#uses-function=Driver_SelectGroupForBC`, `ccl:IllinoisGRMHD/interface.ccl#uses-function=GetRefinementLevel`
+
+It also uses the MoL group aliases `MoLRegisterEvolvedGroup`,
+`MoLRegisterConstrainedGroup`, and `MoLRegisterSaveAndRestoreGroup`.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#uses-function=MoLRegisterEvolvedGroup`, `ccl:IllinoisGRMHD/interface.ccl#uses-function=MoLRegisterConstrainedGroup`, `ccl:IllinoisGRMHD/interface.ccl#uses-function=MoLRegisterSaveAndRestoreGroup`
 
 The interface names two included headers.
 Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#uses-include=Symmetry.h`, `ccl:IllinoisGRMHD/interface.ccl#uses-include=GRHayLib.h`
 
-MoL registration has separate declarations for the prototype and use.
+The scalar `MoLRegisterEvolved` alias has separate prototype and use declarations.
 Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#function-prototype=MoLRegisterEvolved`, `ccl:IllinoisGRMHD/interface.ccl#uses-function=MoLRegisterEvolved`
 
 ### Declared Groups
@@ -82,7 +86,7 @@ files, `evaluate_phitilde_and_A_gauge_rhs.c`, `InitSymBound.c`,
 `interpolate_metric_to_face.c`, `MoL_registration.c`, `reconstruction_loop.c`,
 `set_gz_symmetries.c`, `symmetry_gzs_staggered.c`, both
 `backward_compatible_*.c` files, `specify_driver_BCs.c`, and `sync.c`.
-Evidence (descriptive behavior): `build:IllinoisGRMHD/src/make.code.defn#field=SRCS`
+Evidence (descriptive behavior): `build:IllinoisGRMHD/src/make.code.defn#field=SUBDIRS`, `build:IllinoisGRMHD/src/make.code.defn#field=SRCS`
 
 Each
 variant's `make.code.defn` lists `calculate_fluxes_rhs.c`,
@@ -100,7 +104,9 @@ variant's `make.code.defn` lists `calculate_fluxes_rhs.c`,
 ### Local Header Surface
 
 `IllinoisGRMHD.h` includes Cactus argument/parameter headers and `GRHayLib.h`.
-It defines reconstruction indices and helper signatures for the local face kernels.
+Evidence (scientific/interface requirement): `macro:IllinoisGRMHD/src/IllinoisGRMHD.h#include=cctk_Arguments.h`, `macro:IllinoisGRMHD/src/IllinoisGRMHD.h#include=cctk_Parameters.h`, `macro:IllinoisGRMHD/src/IllinoisGRMHD.h#include=GRHayLib.h`
+
+The header defines reconstruction indices and helper signatures for the local face kernels.
 Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/IllinoisGRMHD.h#enum=recon_indices`, `c:IllinoisGRMHD/src/IllinoisGRMHD.h#prototype=IllinoisGRMHD_enforce_outflow`
 
 `IllinoisGRMHD_enforce_outflow` takes GRHayL parameters and metric, three

@@ -15,13 +15,20 @@ internals remain outside this KB.
 
 ### Purpose and Provenance
 
-README `Purpose` and ThornGuide `Introduction` describe a high-resolution
-shock-capturing GRMHD evolution thorn built on GRHayL through GRHayLib. They
-attribute lineage to the original IllinoisGRMHD and Illinois Numerical
-Relativity code, list Samuel Cupp, Leonardo Rosa Werneck, Terrence Pierre
-Jacques, and Zachariah B. Etienne as current authors, and identify BSD-2 in the
-README. README also lists maintainers and required/optional citations.
+README `Purpose` and ThornGuide `Introduction` describe a GRMHD evolution thorn
+built on GRHayL through GRHayLib; README `Purpose` names its high-resolution
+shock-capturing scheme. Both say GRHayL derives or adapts core code from the
+original IllinoisGRMHD thorn. README `Purpose` calls that thorn a rewrite of the
+Illinois Numerical Relativity group's GRMHD code.
 Evidence (descriptive behavior): `doc:IllinoisGRMHD/README#section=1. Purpose`, `doc:IllinoisGRMHD/doc/documentation.tex#section=Introduction`
+
+The README header lists Samuel Cupp, Leonardo Rosa Werneck, Terrence Pierre
+Jacques, and Zachariah B. Etienne as authors, lists maintainers, and identifies
+BSD-2. The ThornGuide author line names the same four people.
+
+The README `REQUIRED CITATIONS:` section lists required citations, followed by
+optional ones.
+Evidence (descriptive behavior): `doc:IllinoisGRMHD/README#section=REQUIRED CITATIONS:`
 
 ### Repository Shape
 
@@ -40,7 +47,7 @@ Evidence (descriptive behavior): `doc:IllinoisGRMHD/README#section=1. Purpose`, 
 
 The build declares the common inputs and recursive families. The configuration requires
 HDF5 and GRHayL.
-Evidence (descriptive behavior): `build:IllinoisGRMHD/src/make.code.defn#field=SUBDIRS`, `ccl:IllinoisGRMHD/configuration.ccl#requirement=HDF5 GRHayL`
+Evidence (descriptive behavior): `build:IllinoisGRMHD/src/make.code.defn#field=SRCS`, `build:IllinoisGRMHD/src/make.code.defn#field=SUBDIRS`, `ccl:IllinoisGRMHD/configuration.ccl#requirement=HDF5 GRHayL`
 
 ### Responsibility Boundary
 

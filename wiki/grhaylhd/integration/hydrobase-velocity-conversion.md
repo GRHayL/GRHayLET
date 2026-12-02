@@ -33,7 +33,7 @@ Evidence (descriptive behavior): `c:GRHayLHD/src/convert_GRHayLHD_to_HydroBase.c
 The initial group in `HydroBase_Prim2ConInitial` declares forward conversion before
 Prim2Con.
 Claim INT-VEL-03 · declared · schedule-intent · Common
-Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=convert_HydroBase_to_GRHayLHD`
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_Prim2Con2Prim`, `ccl:GRHayLHD/schedule.ccl#schedule=convert_HydroBase_to_GRHayLHD`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_prims_to_conservs`
 
 After initial Con2Prim the schedule declares the diagnostic reverse call for positive
 cadence or active leakage.

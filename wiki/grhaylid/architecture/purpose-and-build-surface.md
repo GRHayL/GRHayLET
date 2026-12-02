@@ -40,7 +40,7 @@ Evidence (scientific/interface requirement): `ccl:GRHayLID/configuration.ccl#req
 
 `SRCS` lists `1D_tests_hydro_data.c`, `1D_tests_magnetic_data.c`, `BetaEquilibrium.c`,
 `ComputeEntropy.c`, `ConstantDensitySphere.c`, `IsotropicGas.c`, and
-`ParamCheck.c`. The common header is included textually.
+`ParamCheck.c`. It does not list the common header.
 Claim PURPOSE-AND-BUILD-SURFACE-04 · declared · build-surface · Common
 Evidence (descriptive behavior): `build:GRHayLID/src/make.code.defn#field=SRCS`
 

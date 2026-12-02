@@ -16,7 +16,7 @@ recovery.
 ### Shared setup constraints
 
 At `BASEGRID`, `IllinoisGRMHD_InitSymBound` enforces two preconditions:
-Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/InitSymBound.c#symbol=IllinoisGRMHD_InitSymBound`, `ccl:IllinoisGRMHD/param.ccl#parameter=Matter_BC`
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_InitSymBound`, `c:IllinoisGRMHD/src/InitSymBound.c#symbol=IllinoisGRMHD_InitSymBound`, `ccl:IllinoisGRMHD/param.ccl#parameter=Matter_BC`
 
 - `Matter_BC=frozen` and `EM_BC=frozen` must be selected together; selecting
   only one is a fatal error.
@@ -81,8 +81,10 @@ Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/specify_driver
 
 ### Perturbation gates and fields
 
-The perturbation groups depend on separately declared initial and recovery controls.
-The shared helper builds the deterministic factor.
+The initial and recovery perturbation groups are guarded by separate controls.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_perturb_primitives`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_perturb_conservatives`
+
+Both controls are declared separately, and the shared helper builds the deterministic factor.
 Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/param.ccl#parameter=perturb_initial_data`, `ccl:IllinoisGRMHD/param.ccl#parameter=perturb_every_con2prim`, `c:IllinoisGRMHD/src/IllinoisGRMHD.h#symbol=IllinoisGRMHD_one_plus_pert`
 
 If `perturb_initial_data` is true, the selected family primitive perturbation

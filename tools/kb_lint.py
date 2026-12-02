@@ -1827,7 +1827,7 @@ def gr_occurrence_count(path, scheme, key, value, query):
         masked = gr_mask_c_literals(text)
         if key == "include":
             matches = re.finditer(
-                rf'^[ \t]*#[ \t]*include[ \t]+(?:<{escaped}>|"{escaped}")[ \t]*(?://.*|/\*.*)?$',
+                rf'^[ \t]*#[ \t]*include[ \t]*(?:<{escaped}>|"{escaped}")[ \t]*(?://.*|/\*.*)?$',
                 text, re.MULTILINE,
             )
             return sum("#" in masked[match.start():match.end()] for match in matches)
@@ -1973,7 +1973,7 @@ def check_neighbors(failures, path, branch, parent):
     body = markdown.structure[start:end]
     start += len(body) - len(body.lstrip())
     lines = body.strip().splitlines(keepends=True)
-    if not 1 <= len(lines) <= 6:
+    if not 1 <= sum(bool(line.strip()) for line in lines) <= 6:
         fail(failures, path, "See Also needs one to six typed neighbor bullets")
     seen = set()
     for raw_line in lines:
@@ -1981,6 +1981,8 @@ def check_neighbors(failures, path, branch, parent):
         item = re.fullmatch(rf"- (?:{NEIGHBOR_TYPES}): (.+)", line)
         match = exact_link_match(markdown, start + item.start(1), start + item.end(1)) if item else None
         start += len(raw_line)
+        if not line.strip():
+            continue
         target, _ = resolve_link(path, match.destination) if match else (None, "")
         if target is None or target in {parent, path} or target in seen or target not in {
             branch.wiki / name for name in branch.pages
@@ -2023,6 +2025,8 @@ def check_leaf(failures, path, branch, publication, files):
         span is not None and markdown.content(raw, *span).strip() for span in sections.values()
     ):
         fail(failures, path, "leaf needs exactly Summary, Detail, Sources, and See Also")
+    if raw.splitlines()[5:6] != ["## Summary"]:
+        fail(failures, path, "Summary must follow the leaf preamble's blank line")
     if size(raw) > 20_000:
         fail(failures, path, "leaf exceeds 20,000 UTF-8 bytes")
     detail_span = sections["Detail"]
@@ -2077,7 +2081,7 @@ def check_claim(failures, path, number, claim, branch, ids) -> bool:
     return valid
 
 
-def check_evidence(failures, path, branch, records, owners, *, leaf):
+def check_evidence(failures, path, branch, records, owners, *, leaf, ids=None):
     """Bind occurrence-level evidence and clickable Sources bidirectionally."""
     raw = read(path)
     markdown = scan_markdown(raw)
@@ -2102,7 +2106,8 @@ def check_evidence(failures, path, branch, records, owners, *, leaf):
     for number, _, _, target, anchor in links(path):
         links_by_line[number].append((target, anchor))
     other_link_lines = {raw.count("\n", 0, start) + 1 for start in other_link_offsets(markdown)}
-    ids = set()
+    ids = set() if ids is None else ids
+    claimed = False
     heading = ""
     active_issue = False
     prose_start = None
@@ -2152,6 +2157,7 @@ def check_evidence(failures, path, branch, records, owners, *, leaf):
             if not leaf or not branch.namespace:
                 fail(failures, path, "claim metadata is admitted on namespaced leaves", number)
             elif claim_field:
+                claimed = True
                 valid = check_claim(failures, path, number, line, branch, ids)
                 adjacent = index + 1 < len(lines) and field_lines[index + 1].startswith("Evidence (")
                 joined_claim = valid and supported and adjacent
@@ -2201,6 +2207,7 @@ def check_evidence(failures, path, branch, records, owners, *, leaf):
                         if not leaf or not branch.namespace:
                             continue
                         claim = cell[metadata.start(1):metadata.end(1)]
+                        claimed = True
                         if not check_claim(failures, path, number, claim, branch, ids):
                             continue
                     payload_start, payload_end = ev.span(1)
@@ -2222,7 +2229,7 @@ def check_evidence(failures, path, branch, records, owners, *, leaf):
                     cites.add(member)
     if leaf and not cites:
         fail(failures, path, "leaf needs at least one valid typed occurrence")
-    if leaf and branch.namespace and not ids:
+    if leaf and branch.namespace and not claimed:
         fail(failures, path, "namespaced leaf needs controlled claim metadata")
     for member in sorted(cites - source_links.keys()):
         fail(failures, path, f"typed occurrence has no exact Sources link: {member}")
@@ -2545,11 +2552,12 @@ def check_branch(failures, branch, files, graph):
     leaves = branch.leaves & routed
     check_scope(failures, branch.manifest, branch, graph, owners, records.keys() | aliases)
     consumers = set()
+    claim_ids = set()  # Claim IDs and former-ID aliases are unique across the branch.
     for path in sorted(live):
         check_scope(failures, path, branch, graph, owners, records.keys() | aliases)
         if path in branch.leaves:
             check_leaf(failures, path, branch, publication, live)
-            cited = check_evidence(failures, path, branch, records, owners, leaf=True)
+            cited = check_evidence(failures, path, branch, records, owners, leaf=True, ids=claim_ids)
             consumers.update(owners[member] for member in cited)
         elif path.name == "index.md":
             parent = root_index if branch.namespace and path != root_index else AGENTS

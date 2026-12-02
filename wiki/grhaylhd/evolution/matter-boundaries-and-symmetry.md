@@ -15,10 +15,16 @@ local code retains dormant equatorial branches.
 
 ### Common gates
 
-The parameter admits `copy`, `outflow`, and `frozen`. Each body returns for frozen
-and sets its outflow clamp only for outflow. Copy retains the adjacent normal velocity.
+The parameter admits `copy`, `outflow`, and `frozen`.
 Claim EV-BC-01 · declared · parameter · Common
 Evidence (scientific/interface requirement): `ccl:GRHayLHD/param.ccl#parameter=Matter_BC`
+
+The Hybrid/Simple and Hybrid/Simple+Entropy bodies return for frozen and set the
+outflow clamp only for outflow, so copy retains the adjacent normal velocity.
+Evidence (descriptive behavior): `c:GRHayLHD/src/Hybrid/outer_boundaries.c#symbol=GRHayLHD_hybrid_outer_boundaries`, `c:GRHayLHD/src/HybridEntropy/outer_boundaries.c#symbol=GRHayLHD_hybrid_entropy_outer_boundaries`
+
+The Tabulated and Tabulated+Entropy bodies apply the same frozen and outflow gates.
+Evidence (descriptive behavior): `c:GRHayLHD/src/Tabulated/outer_boundaries.c#symbol=GRHayLHD_tabulated_outer_boundaries`, `c:GRHayLHD/src/TabulatedEntropy/outer_boundaries.c#symbol=GRHayLHD_tabulated_entropy_outer_boundaries`
 
 Every body also returns at iteration zero or nonzero refinement level, requires
 equal ghost-zone counts, and gates each face by `cctk_bbox`. Lower z requires

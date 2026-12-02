@@ -30,11 +30,14 @@ Prim2Con.
 Claim ARCH-LIFE-03 · declared · schedule-intent · Common
 Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_Prim2Con2Prim`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_perturb_primitives?context=GRHayLHD_Prim2Con2Prim`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_conservs_to_prims?context=GRHayLHD_Prim2Con2Prim`
 
-`HydroBase_Con2Prim` declares `GRHayLHD_Con2Prim`. The group syncs the active
-conservatives, puts any conservative perturbation between sync and recovery, and puts
-primitive outer boundaries after recovery.
+`HydroBase_Con2Prim` declares `GRHayLHD_Con2Prim`. In that group, recovery follows
+the conservative sync and primitive outer boundaries follow recovery.
 Claim ARCH-LIFE-04 · declared · schedule-intent · Common
 Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_Con2Prim`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_conservs_to_prims?context=GRHayLHD_Con2Prim`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_outer_boundaries`
+
+The group first syncs the active conservatives. Any conservative perturbation
+is declared between that sync and recovery.
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_sync_conservatives`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_perturb_conservatives`
 
 `AddToTmunu` declares the optional Tmunu contribution. The
 [Tmunu lifecycle](../integration/adm-mol-tmunu-contracts.md#lifecycle-and-status-handling)

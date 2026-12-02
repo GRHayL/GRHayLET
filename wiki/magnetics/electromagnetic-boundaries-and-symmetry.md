@@ -7,7 +7,7 @@
 
 `EM_BC=frozen` skips A/`phitilde` outer filling; public `copy` selection runs
 linear extrapolation for those evolved potentials, after which magnetic
-reconstruction supplies copy-style B edges. Public `Symmetry` accepts only
+reconstruction supplies copy-style lower B edges. Public `Symmetry` accepts only
 `none`. Dormant equatorial branches exist but do not constitute supported
 equatorial operation.
 
@@ -26,11 +26,13 @@ equatorial operation.
    `2*adjacent - next-adjacent`.
 
 z-min filling runs only for `Symmetry=none`. `cctk_bbox` gates every physical
-face. B itself is rebuilt later: `IllinoisGRMHD_compute_B_and_Bstagger_from_A`
-uses clamped shifted indices for its documented lower/upper copy handling and
-then applies centered averaging. Shared frozen pairing and minimum ghost-zone
-requirements belong to
+face. Shared frozen pairing and minimum ghost-zone requirements belong to
 [Matter Boundaries and Perturbations](../evolution/matter-boundaries-and-perturbations.md).
+
+B itself is rebuilt [after this A fill](staggered-state-and-magnetic-reconstruction.md#declared-invocation-points).
+[Its curl loop](staggered-state-and-magnetic-reconstruction.md#illinoisgrmhd_compute_b_and_bstagger_from_a)
+copies only at the lower edge of each differenced axis; the routine then averages
+to centers.
 
 The EM selector and A edge body establish the applicable boundary and extrapolation
 path.

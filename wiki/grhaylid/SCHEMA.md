@@ -32,8 +32,8 @@ Preserve branch publication separately at the index.
 Place `Claim ID · status · kind · applicability` directly between the assertion
 and its evidence line. Put the metadata in parentheses before an inline evidence
 tag in a table cell. Use comma-separated aliases for former claim IDs and
-comma-separated modes for compound applicability. Name each old ID only once
-at the defining occurrence on a leaf. Existing path-based IDs used the
+comma-separated modes for compound applicability. Name each ID or former ID only
+once in the branch, at its defining occurrence. Existing path-based IDs used the
 namespace, topic and filename stem joined by periods.
 
 ## Claim Authority

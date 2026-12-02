@@ -30,7 +30,7 @@ uses “boolean” for standard CCL boolean values rather than inventing entries
 | `random_seed` | `INT` | `0:99999999` | `0` | `ALWAYS` | Seeds the counter-based perturbation generator. |
 | `random_pert` | `REAL` | `*:*` | `0` | `ALWAYS` | Multiplicative perturbation magnitude. |
 | `perturb_initial_data` | `CCTK_BOOLEAN` | boolean | `no` | not declared | Gates synchronized primitive/potential perturbation after ingress and before the magnetic curl. |
-| `perturb_every_con2prim` | `CCTK_BOOLEAN` | boolean | `no` | `ALWAYS` | Gates conservative perturbation before every scheduled Con2Prim. |
+| `perturb_every_con2prim` | `CCTK_BOOLEAN` | boolean | `no` | `ALWAYS` | Gates conservative perturbation before each recurring `IllinoisGRMHD_Con2Prim` recovery. |
 
 Frozen matter and EM modes must be selected together; `IllinoisGRMHD_InitSymBound`
 errors if exactly one is `frozen`. Detailed algorithms belong to

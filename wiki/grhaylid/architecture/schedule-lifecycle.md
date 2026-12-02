@@ -30,7 +30,7 @@ Both entropy arms are at `CCTK_INITIAL`, after `HydroBase_Initial` and the beta 
 They and beta precede `HydroBase_Prim2ConInitial`. See the
 [beta storage request](../initial-data/beta-equilibrium.md#preconditions-and-ordering)
 for the separate guarded shared-field declaration.
-Evidence (scientific/interface requirement): `ccl:GRHayLID/schedule.ccl#schedule-alias=impose_beta_equilibrium`
+Evidence (scientific/interface requirement): `ccl:GRHayLID/schedule.ccl#schedule-alias=impose_beta_equilibrium`, `ccl:GRHayLID/schedule.ccl#schedule=GRHayLID_compute_entropy_hybrid`, `ccl:GRHayLID/schedule.ccl#schedule=GRHayLID_compute_entropy_tabulated`
 
 The magnetic group also requires `initialize_magnetic_quantities`. ParamCheck checks
 local producer compatibility and diagnoses unsupported entropy EOS selections. See the

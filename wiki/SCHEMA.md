@@ -134,7 +134,7 @@ commas, and `::` inside the backticked token.
 | c | `symbol=` for definitions, `prototype=` and `enum=` on headers, `call=...` with `?function=...`. |
 | macro | `name=` for defines, `include=` for include operands, `ifndef=` for guards. |
 | par | `parameter=Thorn::name` for an active assignment or `file` for an exact registered parfile. |
-| test | `case=`, `commented-case=`, `setting=ABSTOL`, `setting=RELTOL`, or `file` on the owning `test/test.ccl`. |
+| test | `case=` for a case and its block settings, `commented-case=`, `setting=ABSTOL` or `setting=RELTOL` for a unique tolerance outside `TEST` blocks, or `file` on the owning `test/test.ccl`. |
 | oracle | `dataset=` for a named dataset where declared or `file` for a registered numeric observation. |
 
 Give complete values for requirement and inheritance lists. Distinguish prototype,

@@ -64,10 +64,12 @@ Claim status: contested; contradiction: GRH-0012.
 
 ### RNG and OpenMP review boundary
 
-Each routine calls `srand(random_seed)` before the OpenMP loop. Inside it each selected
-field multiplier expands `one_plus_pert` to `1 + perturb * rand() / RAND_MAX`.
-Parallel RNG safety, distribution and reproducibility remain open, including when
-re-seeded on each call.
+Each routine in the [field matrix](#exact-four-family-field-matrix) calls
+`srand(random_seed)` before its OpenMP loop.
+
+Each selected field multiplier expands `one_plus_pert` to
+`1 + perturb * rand() / RAND_MAX`. Parallel RNG safety, distribution and
+reproducibility remain open, including when re-seeded on each call.
 Claim EV-PERT-11 · coverage-gap · visible-formula · Common
 Evidence (descriptive behavior): `macro:GRHayLHD/src/GRHayLHD.h#name=one_plus_pert`
 

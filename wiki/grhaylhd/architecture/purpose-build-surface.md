@@ -26,10 +26,15 @@ and GRHayLib.
 Claim ARCH-SURFACE-01 · declared · cactus-interface · Common
 Evidence (scientific/interface requirement): `ccl:GRHayLHD/interface.ccl#implementation=GRHayLHD`, `ccl:GRHayLHD/interface.ccl#inherits=ADMBase, Tmunubase, HydroBase, GRHayLib`
 
-The interface declares both includes. The
+The interface declares both includes. It also declares and uses the Carpet
+`GetRefinementLevel` alias. The
 [MoL registration leaf](../integration/adm-mol-tmunu-contracts.md#mol-registration-classes)
-identifies the function prototypes and uses.
-Evidence (scientific/interface requirement): `ccl:GRHayLHD/interface.ccl#uses-include=Symmetry.h`, `ccl:GRHayLHD/interface.ccl#uses-include=GRHayLib.h`
+contrasts the declared scalar `MoLRegisterEvolved` alias with the group registration calls.
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/interface.ccl#uses-include=Symmetry.h`, `ccl:GRHayLHD/interface.ccl#uses-include=GRHayLib.h`, `ccl:GRHayLHD/interface.ccl#function-prototype=GetRefinementLevel`, `ccl:GRHayLHD/interface.ccl#uses-function=GetRefinementLevel`
+
+The interface also uses the MoL group aliases `MoLRegisterEvolvedGroup`,
+`MoLRegisterConstrainedGroup`, and `MoLRegisterSaveAndRestoreGroup`.
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/interface.ccl#uses-function=MoLRegisterEvolvedGroup`, `ccl:GRHayLHD/interface.ccl#uses-function=MoLRegisterConstrainedGroup`, `ccl:GRHayLHD/interface.ccl#uses-function=MoLRegisterSaveAndRestoreGroup`
 
 The configuration requires HDF5. Header resolution and library linkage require a
 configured build.
