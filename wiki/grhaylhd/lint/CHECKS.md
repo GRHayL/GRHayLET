@@ -1,52 +1,31 @@
 # GRHayLHD KB Lint Checks
 
-> Page status: reviewed · Last reviewed: 07-17-2026
+> Page status: reviewed
 
 ## Canonical Command
 
-Run `python tools/kb_lint.py`. `python tools/kb_lint.py --all` is an identical
-compatibility alias. Both run Illinois checks plus the isolated GRHayLHD
-profile, sort GRHayLHD diagnostics by check ID and path, and never write to
-`GRHayLHD/**`.
+Run `python tools/kb_lint.py` from the root. `--all` is an identical alias.
 
 ## Automated Checks
 
-- Exact namespaced page schema and preamble, dates, statuses, catalog equality, router
-  shape and `Up` targets, glossary ownership, issue backlinks, and publication
-  gate with an exact root index route. Issue backlinks and affected-page rows
-  must agree in both directions; resolved issues require an admissible source
-  or namespaced documentation-disposition locator.
-- Leaf sections must be nonempty; Claim IDs/fields must be valid and unique;
-  variant applicability must use only schema vocabulary.
-- Registry syntax, file-only sorted expansion, exact `rg --files GRHayLHD`
-  equality, no unmatched/escaping/overlapping ownership, ingested-source
-  consumers, and consumers for every source once target is complete.
-- Typed-locator syntax and resolution, registered ownership, unique targets,
-  exact schedule-container contexts, qualifier-specific query keys,
-  source/page edge integrity, exact claim-locator/status/page pairs, direct
-  evidence-link/page pairs, and
-  reviewed-page evidence.
-- Namespaced navigation isolation, no Magnetics branch, no root GRHayLHD link
-  while unpublished, no forbidden metadata, and exact coordination exemptions.
-- Existing Illinois profile remains enabled with unchanged meaning.
+Use the [shared check contract](../../lint/CHECKS.md#hard-failures).
+This profile checks required branch inputs and publication, tracked and visible
+source inventory, exact typed evidence and Sources links, and controlled claim
+statuses, kinds, and modes. It traces active issue markers in both directions
+and requires typed consumers independent of the leaf-only catalog.
 
 ## Manual Boundary
 
-Checker does not decide scientific correctness, generated CCTK macro
-existence, actual schedule execution, external semantics, numerical order not
-locally stated, oracle validity or provenance, current build/test status,
-thread safety, convergence, conservation, restart behavior, or performance.
+Review the actual source evidence, selector and dataflow claims, and qualified
+limits. Follow the [local schema](../SCHEMA.md#proof-boundary).
 
 ## Negative Fixtures
 
-Use only `mktemp -d` copies. Required fixtures cover malformed schema state,
-source-prefix escape, overlapping registry patterns, unresolved or non-unique
-locators, missing issue backlink, and premature root routing while publication
-is `unpublished`. Compare default and `--all` exit code, stdout, stderr, and
-emitted check IDs directly; never store fingerprints or modification times.
+Reproduce malformed selectors, changed file roles, missing consumers,
+publication defects, and issue mismatches in disposable storage outside the
+repository.
 
-## Related Pages
+## See Also
 
-- [Schema](../SCHEMA.md)
-- [Catalog](../catalog.md)
-- [Source Map](../source-map.md)
+- See also: [Schema](../SCHEMA.md)
+- See also: [Workflows](../workflows.md#verify-safely)

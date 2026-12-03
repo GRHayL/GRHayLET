@@ -39,7 +39,7 @@ GRHayL behavior needs separate proof.
 
 **Tests, docs, and evidence.** Trace criteria to Cactus test declarations, parfiles,
 checked-in observations, tolerances, thorn documentation, and branch-owned KB routes.
-Check source registration, stable locators, reverse dependencies, issues, and the
+Check source registration, stable locators, impact notes, issues, and the
 canonical KB linter where applicable. Catch coverage/delivery omissions and claims
 that outrun static or runtime evidence; do not audit unrelated repository areas.
 

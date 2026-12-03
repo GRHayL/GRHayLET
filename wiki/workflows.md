@@ -1,112 +1,97 @@
-# IllinoisGRMHD KB Workflows
-
-> Maintenance procedures. · Status: confirmed · Last reconciled: 07-17-2026
+# GRHayLET Knowledge Base Workflows
 
 ## Summary
 
-Navigate root-first. Register local sources before compiling claims. Reconcile
-living-source changes through source-map dependencies. Initial maintenance is
-static and never runs Cactus or rewrites checked-in fixtures.
+Use these workflows for all three evidence-isolated branches. Each branch's
+schema and workflow add its local publication and evidence rules.
 
 ## Search and Query
 
-1. Read [`AGENTS.md`](../AGENTS.md).
-2. For ambiguous or cross-branch terms, inspect [`catalog.md`](catalog.md).
-3. Enter one of five branch routers.
-4. Read the owning leaf and typed neighbors.
-5. Use scoped `rg` over `wiki/` if routing does not answer the question.
-6. Use scoped `rg` over `IllinoisGRMHD/` only to verify or update facts.
-
-Answer from a current compiled leaf when evidence suffices. If a normal query
-needs broad source search, repair the owner leaf, alias, catalog row, or route.
-Do not route through coordination artifacts or sibling source trees.
+Start at [the root](../AGENTS.md#branch-selector) and open the owning topic router.
+Use the branch catalog for exact symbols and aliases and the glossary for
+recurring terms. Inspect headings before opening a leaf of 8,000 bytes or more.
+Follow targeted links to the definition and inspect the source occurrence when
+its condition, dataflow, or evidence status decides the answer. For a shared
+term, offer separate paths and answers for each applicable thorn.
 
 ## Register and Ingest a Source
 
-1. Add one unique row to [`../raw/SOURCES.md`](../raw/SOURCES.md), using one
-   valid IllinoisGRMHD path/glob, lifecycle status, and ingest state.
-2. Classify authority and add/update exactly one
-   [`source-map.md`](source-map.md) row; do not copy ingest state there.
-3. Identify one owning branch and leaf.
-4. Inspect source fully, compile claims in prose, and cite stable locators.
-5. Follow touched glossary entities and typed neighbors one hop.
-6. Update reverse dependencies, catalog metadata, contradictions, and glossary
-   owners where affected.
-7. Promote `registered` to `partial` or `ingested` only after corresponding
-   dependents are reconciled.
-8. Run `python tools/kb_lint.py` from repository root and another CWD when path
-   behavior changed. `--all` is an identical compatibility alias.
-
-External web context is optional, labeled `background`, and non-deciding.
-Record its URL in the work report. Every IllinoisGRMHD claim still needs a
-registered local source.
+1. List tracked paths with `git ls-files -- Thorn`. The namespaced branches also
+   compare that list with `rg --files Thorn`.
+2. Assign each path to one exact source record or one file-only pattern inside
+   its tree. Assign the provenance class, tier, lifecycle, and ingest.
+3. File a supported claim with a resolving typed occurrence and exact Sources
+   link. Keep source ingest independent of page status. An ingested record needs
+   a typed consumer. A complete namespaced inventory needs one for every source
+   record, even when unpublished.
+4. Add or reconcile the aggregate summary and ownership aliases where applicable.
 
 ## Durable Answer Filing
 
-Do not file one-off answers. Update an existing leaf for recurring ambiguity,
-a gotcha, or a durable single-owner answer. Add a narrow leaf only when content
-has independent query value and an unambiguous branch. Add a synthesis branch
-only when a recurring cross-branch answer has no clean owner. Update router,
-catalog, source map, glossary, and typed neighbors with any structural change.
+Put the assertion, narrowing condition, and evidence together. Give related
+leaves a short link to the specific owner. Use
+[computational-physics language](computational-physics-language.md) when
+describing schedules, operators, initialization, and validation.
 
 ## Living-Source Reconciliation
 
-1. Preserve and compare scoped workspace state; never erase user changes.
-2. Identify changed IllinoisGRMHD paths and matching manifest IDs.
-3. Follow source-map reverse dependents and stable locators.
-4. Re-inspect affected code/config/docs/tests; do not rely on timestamps or
-   stored fingerprints.
-5. Reconcile owning leaves and one-hop neighbors. Mark `stale` only when work
-   cannot finish immediately.
-6. Update dates, catalog metadata, source-map check/action, and ingest state in
-   its sole owner.
-7. Run lint and scoped searches for old symbols/claims.
+Use the [workspace impact procedure](../.agents/grhaylet-evidence.md#kb-impact).
+Search each exact path in the owning wiki and both paths on a rename. Inspect
+the registry even on zero hits. Search old IDs and exact symbols as well as
+current paths. For a group, search for typed citations of its tracked members
+and scoped `Impact (source-id):` notes. Reopen each deciding source and follow
+targeted backlinks when its change affects another page.
 
 ## Contradictions and Gaps
 
-When registered authorities disagree, add a fixed 13-column row to
-[`contradictions.md`](contradictions.md), add its evidence block, link every
-affected page, and add exact page markers before presenting adjudication.
-Current code/config decides current-tree behavior; this does not establish
-external policy or runtime success.
-
-Keep absent evidence as a gap. Do not invent contradictions from uncertain TOV
-test naming, commented Balsara4 coverage, dormant equatorial code, missing
-explicit Tabulated selectors, unknown entropy defaults, or unexecuted fixtures.
-
-Before closure, execute the row's resolution test under explicit authority,
-review reverse dependents and all pages citing either source, search aliases and
-key phrases, reconcile affected page/catalog status, then remove markers and
-record `resolved` plus date together.
+Compare both sides of a conflict against their actual declarations, bodies, or
+observations. Keep the issue row, ID subsection, and affected leaf markers in
+agreement. Keep coverage gaps and proposed cases in the validation topic.
+Record a verified resolution with its exact source locator or locatable
+documentation disposition in the authorized change record, and retire its ID
+and active backlinks in the same update.
 
 ## Page Add, Move, or Delete
 
-- Add: confirm real fan-out and owner; register sources; create contracted
-  leaf/router; update parent, neighbor links, catalog, source map, and glossary.
-- Move: preserve content and ownership; update all inbound/outbound links,
-  catalog route, source dependents, glossary owner, and contradiction targets.
-- Delete: first search inbound links and unique claims; transfer retained facts;
-  then remove all routing, catalog, source-map, glossary, and contradiction
-  references in the same change.
-
-Routers remain navigation-only. Never add padding routers or bypass branch
-routers from root shortcuts.
+Check the defining route, exact parent, query terms, neighboring references,
+and issue backlinks. Update the independent checker inventory when the
+published tree changes. Keep the existing branch selection and source ownership
+for facts that move.
 
 ## Safe Verification
 
-Initial construction permits source inspection, read-only manifest expansion,
-Markdown checks, and `python tools/kb_lint.py`. It does not permit Cactus builds,
-Cactus test execution, external dependency execution, or rewriting `.asc` or
-per-case `.par` fixtures.
+Run `python tools/kb_lint.py` and `python tools/kb_lint.py --all` from the root.
+Compare results when editing the checker. Use disposable manual fixtures
+outside the repository for negative cases and keep thorn sources, inputs,
+and observations intact. Review semantic support against the owning source.
 
-A future runtime reproduction needs explicit authority, configured isolated
-environment, bounded resources, and recorded revision, command, inputs,
-platform, result, and validation scope. Preserve fixture files. A schedule CCL
-entry proves declaration, not execution; checked-in output proves only its
-stored fixture context, not current pass state.
+Static KB maintenance establishes declarations, visible dataflow, checked-in
+settings, and stored values. Builds, scheduled execution, numerical results,
+and external-library behavior need separately authorized evidence. Use a
+configured isolated environment and record command, revision, platform,
+inputs, measured result, and scope for any authorized runtime comparison.
+
+## Namespaced Branch Publication
+
+This publication contract applies to the namespaced GRHayLHD and GRHayLID
+branches; each branch keeps its own publication state and evidence scope.
+
+A `ready` branch needs the complete target inventory, internal topic and
+support routes, support review markers, and evidence for every leaf.
+Review each principal answer, specific gap, and support contract. Identify
+all non-routers reviewed before initial publication or format cutover in
+the authorized change record. On later updates identify changed non-routers.
+Resolve incomplete principal answers before publishing a provisional leaf.
+Supported contested and stale explanations carry reciprocal issue records.
+
+Keep the branch index, schema, catalog, aggregate map, lint contract, and
+source registry for an `unpublished` branch. Route present leaves internally.
+A complete unpublished inventory still requires a typed consumer for every
+registry record. Change the publication line and root selector together.
+The root admits exactly one route to a ready branch.
 
 ## Coordination Exemptions
 
-`plan1.md`, `plan2.md`, `plan3.md`, `plan_synth.md`, and commissioned
-`tasks1.md` through `tasks4.md` stay outside root routes, catalog, source map,
-and checker inventory. No other planning filename is exempt by pattern.
+The [root](../AGENTS.md#checker-and-coordination-scope) lists the eight exact
+exemptions. Keep these coordination files outside the published KB and its
+registries.

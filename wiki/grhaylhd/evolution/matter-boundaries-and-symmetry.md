@@ -1,14 +1,7 @@
 # Matter Boundaries and Symmetry
 
-> Page status: reviewed · Last reviewed: 10-04-2026
+> GRHayLHD matter boundary reconstruction and selectable symmetry · Status: confirmed
 > Up: [Evolution](index.md)
-
-## Scope and Non-Scope
-
-This page records selectable matter-boundary declarations, visible six-face
-boundary dataflow in all variants, and local symmetry declarations/code.
-Boundary correctness, external symmetry APIs, and dormant equatorial support
-are not established.
 
 ## Summary
 
@@ -18,38 +11,23 @@ zeros a normal velocity whose sign points inward. Helpers then limit primitives
 and recompute boundary conservatives. `Symmetry` permits only `none`, although
 local code retains dormant equatorial branches.
 
-## Variant Applicability
-
-| Applicability | Copied primitive extras | Recomputed conservative extras |
-| --- | --- | --- |
-| Common | Density, pressure, three velocities; `BU` fixed zero | Five core conservatives and `u0` |
-| Hybrid/Simple | None | None |
-| Hybrid/Simple+Entropy | Entropy | `ent_star` |
-| Tabulated | `Y_e`, temperature | `Ye_star` |
-| Tabulated+Entropy | Entropy, `Y_e`, temperature | `ent_star`, `Ye_star` |
-
-## Claim-Evidence
-
-| Claim ID | Claim | Status | Evidence | Typed locator |
-| --- | --- | --- | --- | --- |
-| `EV-BC-01` | Parameter permits copy, outflow, and frozen matter boundaries. | declared | Boundary parameter | `ccl:GRHayLHD/param.ccl#parameter=Matter_BC` |
-| `EV-BC-02` | Hybrid boundary visibly handles six faces and recomputes core state. | visible-implementation | Variant boundary function | `c:GRHayLHD/src/Hybrid/outer_boundaries.c#symbol=GRHayLHD_hybrid_outer_boundaries` |
-| `EV-BC-03` | HybridEntropy boundary additionally maps entropy. | visible-implementation | Variant boundary function | `c:GRHayLHD/src/HybridEntropy/outer_boundaries.c#symbol=GRHayLHD_hybrid_entropy_outer_boundaries` |
-| `EV-BC-04` | Tabulated boundary additionally maps electron fraction and temperature. | visible-implementation | Variant boundary function | `c:GRHayLHD/src/Tabulated/outer_boundaries.c#symbol=GRHayLHD_tabulated_outer_boundaries` |
-| `EV-BC-05` | TabulatedEntropy boundary maps both optional state sets. | visible-implementation | Variant boundary function | `c:GRHayLHD/src/TabulatedEntropy/outer_boundaries.c#symbol=GRHayLHD_tabulated_entropy_outer_boundaries` |
-| `EV-SYM-01` | Parameter permits only `none` symmetry. | declared | Symmetry parameter | `ccl:GRHayLHD/param.ccl#parameter=Symmetry` |
-| `EV-SYM-02` | Initialization visibly contains a dormant equatorial branch and calls an error API below three ghost zones. | visible-implementation | Symmetry initialization | `c:GRHayLHD/src/InitSymBound.c#symbol=GRHayLHD_InitSymBound` |
-
-## Details
+## Detail
 
 ### Common gates
 
-All four boundary routines return immediately when `Matter_BC` is `frozen`.
-They set `do_outflow` only for `outflow`; therefore `copy` retains adjacent
-normal velocity. They also return at iteration zero or when
-`GetRefinementLevel(cctkGH) != 0`, require equal ghost-zone counts in all three
-directions, and process each ghost layer. Work is gated by matching
-`cctk_bbox` face flags. Lower-z work additionally requires local
+The parameter admits `copy`, `outflow`, and `frozen`.
+Claim EV-BC-01 · declared · parameter · Common
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/param.ccl#parameter=Matter_BC`
+
+The Hybrid/Simple and Hybrid/Simple+Entropy bodies return for frozen and set the
+outflow clamp only for outflow, so copy retains the adjacent normal velocity.
+Evidence (descriptive behavior): `c:GRHayLHD/src/Hybrid/outer_boundaries.c#symbol=GRHayLHD_hybrid_outer_boundaries`, `c:GRHayLHD/src/HybridEntropy/outer_boundaries.c#symbol=GRHayLHD_hybrid_entropy_outer_boundaries`
+
+The Tabulated and Tabulated+Entropy bodies apply the same frozen and outflow gates.
+Evidence (descriptive behavior): `c:GRHayLHD/src/Tabulated/outer_boundaries.c#symbol=GRHayLHD_tabulated_outer_boundaries`, `c:GRHayLHD/src/TabulatedEntropy/outer_boundaries.c#symbol=GRHayLHD_tabulated_entropy_outer_boundaries`
+
+Every body also returns at iteration zero or nonzero refinement level, requires
+equal ghost-zone counts, and gates each face by `cctk_bbox`. Lower z requires
 `Symmetry_none`.
 
 ### Six-face copy and inflow signs
@@ -71,44 +49,53 @@ conservatives.
 
 ### Declared sync boundary
 
-Schedule CCL places concrete outer-boundary routine after recovery and declares
-sync for primitive fields. It declares no conservative sync in these blocks,
-despite visible recomputation. This is declaration inventory, not an assertion
-about external synchronization behavior.
+| Mode | Visible reprojection | CCL synchronization |
+| --- | --- | --- |
+| Hybrid/Simple | Core state at six faces. (Claim EV-BC-02 · visible-implementation · visible-dataflow · Hybrid/Simple) (Ev: `c:GRHayLHD/src/Hybrid/outer_boundaries.c#symbol=GRHayLHD_hybrid_outer_boundaries`) | Primitive fields for this mode (Ev: `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_hybrid_outer_boundaries`) |
+| Hybrid/Simple+Entropy | Core and entropy state. (Claim EV-BC-03 · visible-implementation · visible-dataflow · Hybrid/Simple+Entropy) (Ev: `c:GRHayLHD/src/HybridEntropy/outer_boundaries.c#symbol=GRHayLHD_hybrid_entropy_outer_boundaries`) | Primitive fields for this mode (Ev: `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_hybrid_entropy_outer_boundaries`) |
+| Tabulated | Core, electron fraction, and temperature. (Claim EV-BC-04 · visible-implementation · visible-dataflow · Tabulated) (Ev: `c:GRHayLHD/src/Tabulated/outer_boundaries.c#symbol=GRHayLHD_tabulated_outer_boundaries`) | Primitive fields for this mode (Ev: `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_tabulated_outer_boundaries`) |
+| Tabulated+Entropy | Core and both optional families. (Claim EV-BC-05 · visible-implementation · visible-dataflow · Tabulated+Entropy) (Ev: `c:GRHayLHD/src/TabulatedEntropy/outer_boundaries.c#symbol=GRHayLHD_tabulated_entropy_outer_boundaries`) | Primitive fields for this mode (Ev: `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_tabulated_entropy_outer_boundaries`) |
+
+The schedule places outer boundaries after recovery. These blocks declare
+primitive synchronization. The visible conservative reprojection has no
+corresponding conservative sync in these blocks.
 
 ### Selectable symmetry and dormant code
 
-`param.ccl` offers only `"none"`. `GRHayLHD_InitSymBound` calls `SetCartSymGN`
-with positive Cartesian flags for core state and conditional optional groups,
-and calls an error API when any ghost-zone count is below three. It contains
-an `equatorial` branch that negates z momentum/velocity symmetry and an error
-for any value other than `none`; equatorial cannot be selected through local
-parameter range. That branch names momentum `Stildez`, matching the
-interface. All four recovery equatorial branches request the declared
-`grmhd_conservatives` group and remain dormant.
+The public `Symmetry` parameter permits only `none`.
+Claim EV-SYM-01 · declared · parameter · Common
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/param.ccl#parameter=Symmetry`
 
-All four boundary file headers describe recovery before primitive boundary
-copy/outflow clipping, followed by limiting and conservative reprojection.
+The setup body registers positive Cartesian flags for core and active optional groups.
+Its dormant equatorial branch changes the z velocity/momentum parity and names
+`Stildez`. See the
+[PPM precondition](rhs-fluxes-and-sources.md#ghost-zone-precondition) for the separate
+ghost-zone check.
+Claim EV-SYM-02 · visible-implementation · visible-dataflow · Common
+Evidence (descriptive behavior): `c:GRHayLHD/src/InitSymBound.c#symbol=GRHayLHD_InitSymBound`
 
-## Caveats
+The public range gates the dormant setup and recovery paths. Recheck the parameter,
+parity setup, and
+[recovery group lookup](conservative-recovery.md#dormant-symmetry-group-name) together
+before describing equatorial support.
+Claim status: unresolved; finding: GRH-0001.
+[GRH-0001](../contradictions.md#grh-0001)
 
-- Only `Symmetry=none` is locally selectable; see
-  [GRH-0001](../contradictions.md#grh-0001).
-- External `GetRefinementLevel`, symmetry, ghost-zone, and synchronization
-  semantics remain unverified.
+Refinement-level, symmetry registration, and synchronization results require
+framework evidence.
 
 ## Sources
 
-- [Parameter declarations](../../../GRHayLHD/param.ccl)
-- [Schedule declarations](../../../GRHayLHD/schedule.ccl)
-- [Symmetry initialization](../../../GRHayLHD/src/InitSymBound.c)
-- [Hybrid boundary](../../../GRHayLHD/src/Hybrid/outer_boundaries.c)
-- [HybridEntropy boundary](../../../GRHayLHD/src/HybridEntropy/outer_boundaries.c)
-- [Tabulated boundary](../../../GRHayLHD/src/Tabulated/outer_boundaries.c)
-- [TabulatedEntropy boundary](../../../GRHayLHD/src/TabulatedEntropy/outer_boundaries.c)
+- [param.ccl](../../../GRHayLHD/param.ccl)
+- [schedule.ccl](../../../GRHayLHD/schedule.ccl)
+- [src/Hybrid/outer_boundaries.c](../../../GRHayLHD/src/Hybrid/outer_boundaries.c)
+- [src/HybridEntropy/outer_boundaries.c](../../../GRHayLHD/src/HybridEntropy/outer_boundaries.c)
+- [InitSymBound.c](../../../GRHayLHD/src/InitSymBound.c)
+- [src/Tabulated/outer_boundaries.c](../../../GRHayLHD/src/Tabulated/outer_boundaries.c)
+- [src/TabulatedEntropy/outer_boundaries.c](../../../GRHayLHD/src/TabulatedEntropy/outer_boundaries.c)
 
-## Related Pages
+## See Also
 
-- [Conservative Recovery](conservative-recovery.md)
-- [EOS and Entropy Variants](eos-entropy-variants.md)
-- [Architecture Variables and Storage](../architecture/variables-and-storage.md)
+- See also: [Conservative Recovery](conservative-recovery.md)
+- See also: [EOS and Entropy Variants](eos-entropy-variants.md)
+- See also: [Architecture Variables and Storage](../architecture/variables-and-storage.md)

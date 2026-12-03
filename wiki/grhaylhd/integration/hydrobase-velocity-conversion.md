@@ -1,111 +1,74 @@
 # HydroBase Velocity Conversion
 
-> Page status: reviewed · Last reviewed: 10-04-2026
+> GRHayLHD native/Valencia conversion, Lorentz factor, and cadence · Status: confirmed
 > Up: [Integration](index.md)
-
-## Scope and Non-Scope
-
-This page records locally implemented conversion between HydroBase's Valencia
-velocity and GRHayLHD's native `v^i = u^i/u^0`, including declared schedule
-contexts and visible Lorentz-factor writeback. HydroBase convention semantics,
-successful scheduling, and numerical validity remain external.
 
 ## Summary
 
-Forward conversion computes native velocity as
-`v_native^i = alpha U_HydroBase^i - beta^i`. Reverse conversion computes
-`U_HydroBase^i = (v_native^i + beta^i)/alpha` and writes `w_lorentz` from a
-local metric contraction. Initial and analysis reverse calls are scheduled
-when cadence is positive or leakage is active; their diagnostic wrapper bypasses
-the cadence when leakage is active and otherwise guards nonpositive cadence
-before modulo. Leakage also schedules the unconditional converter on every RHS
-invocation, independently of that cadence.
+The forward converter changes HydroBase Valencia velocity to native coordinate
+velocity. The reverse converter restores Valencia velocity and writes the Lorentz
+factor. The diagnostic wrapper and the leakage RHS refresh have distinct cadence rules.
 
-## Variant Applicability
-
-| Applicability | Conversion behavior |
-| --- | --- |
-| Common | Same native/Valencia conversion, metric inputs, cadence check, and `w_lorentz` expression in every EOS/entropy mode. |
-| Hybrid/Simple | No mode-specific conversion branch. |
-| Hybrid/Simple+Entropy | No mode-specific conversion branch. |
-| Tabulated | No mode-specific conversion branch. |
-| Tabulated+Entropy | No mode-specific conversion branch. |
-
-## Claim-Evidence
-
-| Claim ID | Claim | Status | Evidence | Typed locator |
-| --- | --- | --- | --- | --- |
-| `INT-VEL-01` | Forward converter visibly computes `alpha U^i - beta^i` for all three components. | visible-implementation | Forward converter | `c:GRHayLHD/src/convert_HydroBase_to_GRHayLHD.c#symbol=convert_HydroBase_to_GRHayLHD` |
-| `INT-VEL-02` | Reverse converter visibly computes `(v^i + beta^i)/alpha`, a metric-contraction Lorentz factor, and warning paths. | visible-implementation | Reverse converter | `c:GRHayLHD/src/convert_GRHayLHD_to_HydroBase.c#symbol=convert_GRHayLHD_to_HydroBase` |
-| `INT-VEL-03` | Initial-data schedule declares HydroBase-to-native conversion before Prim2Con. | declared | Initial conversion schedule | `ccl:GRHayLHD/schedule.ccl#schedule=convert_HydroBase_to_GRHayLHD` |
-| `INT-VEL-04` | Analysis schedule declares reverse conversion when cadence is positive or leakage is active, before leakage luminosity analysis. | declared | Analysis schedule context | `ccl:GRHayLHD/schedule.ccl#schedule=convert_GRHayLHD_to_HydroBase_for_diagnostics?context=CCTK_ANALYSIS` |
-| `INT-VEL-05` | Leakage RHS schedule declares reverse conversion whenever leakage is active, independently of diagnostic cadence. | declared | Leakage schedule context | `ccl:GRHayLHD/schedule.ccl#schedule=convert_GRHayLHD_to_HydroBase?context=GRHayLHD_RHS` |
-| `INT-VEL-06` | Leakage declaration includes metric reads and both velocity and `w_lorentz` writes used by the converter body. | visible-implementation | Reconciled declaration/body fields | `c:GRHayLHD/src/convert_GRHayLHD_to_HydroBase.c#symbol=convert_GRHayLHD_to_HydroBase` |
-
-## Details
+## Detail
 
 ### Ownership boundary and formulas
 
-GRHayLHD inherits HydroBase and directly reads or writes HydroBase-owned
-`vel`, `w_lorentz`, `rho`, `press`, `eps`, and mode-dependent thermodynamic
-fields. It owns distinct `vx`, `vy`, and `vz` because local interface text
-defines them as `u^i/u^0` rather than HydroBase's Valencia representation.
+The interface inherits HydroBase and declares `vx`, `vy`, and `vz` as native
+`u^i/u^0` fields.
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/interface.ccl#group=grmhd_velocities`, `ccl:GRHayLHD/interface.ccl#inherits=ADMBase, Tmunubase, HydroBase, GRHayLib`
 
-For lapse `alpha`, shift `beta^i`, HydroBase velocity `U^i`, and native
-velocity `v^i`, visible assignments are:
+For lapse `alpha` and shift `beta^i`, the forward converter sets
+`v^i = alpha U^i - beta^i` for each component.
+Claim INT-VEL-01 · visible-implementation · visible-formula · Common
+Evidence (descriptive behavior): `c:GRHayLHD/src/convert_HydroBase_to_GRHayLHD.c#symbol=convert_HydroBase_to_GRHayLHD`
 
-```text
-v^i = alpha U^i - beta^i
-U^i = (v^i + beta^i) / alpha
-```
-
-Reverse conversion defines `q^i = v^i + beta^i` and computes
-
-```text
-w_lorentz = 1 / sqrt(1 - gamma_ij q^i q^j / alpha^2).
-```
-
-It emits an informational warning when contraction exceeds `1.0`, computes
-the square root anyway, and emits another message when `W/alpha` is NaN. Local
-code does not visibly clamp this path.
+With `q^i = v^i + beta^i` the reverse converter sets `U^i = q^i / alpha` and
+`w_lorentz = 1 / sqrt(1 - gamma_ij q^i q^j / alpha^2)`. It reports a contraction above
+1 and still evaluates the square root, then reports a NaN `W/alpha`.
+Claim INT-VEL-02 · visible-implementation · visible-formula · Common
+Evidence (descriptive behavior): `c:GRHayLHD/src/convert_GRHayLHD_to_HydroBase.c#symbol=convert_GRHayLHD_to_HydroBase`
 
 ### Declared schedule contexts
 
-- `HydroBase_Prim2ConInitial` declares forward conversion before Prim2Con.
-- Same initial group declares reverse conversion after Con2Prim when cadence
-  is positive or NRPyLeakageET is active.
-- `CCTK_ANALYSIS` uses the same condition, after `ML_BSSN_evolCalcGroup`
-  and before leakage luminosity analysis and named diagnostics.
-- The NRPyLeakageET-active RHS branch declares reverse conversion after flux RHS.
+The initial group in `HydroBase_Prim2ConInitial` declares forward conversion before
+Prim2Con.
+Claim INT-VEL-03 · declared · schedule-intent · Common
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_Prim2Con2Prim`, `ccl:GRHayLHD/schedule.ccl#schedule=convert_HydroBase_to_GRHayLHD`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_prims_to_conservs`
 
-The required reverse converter has no cadence gate. The optional diagnostic
-wrapper first returns for leakage-inactive nonpositive intervals, then returns
-unless `cctk_iteration % Convert_to_HydroBase_every` is zero; with leakage
-active it bypasses both checks. All declared call paths read lapse, shift, all
-six spatial-metric fields, and native velocity, and write HydroBase velocity
-and `w_lorentz`. The converter body's metric accesses and Lorentz-factor
-assignment corroborate those declarations through visible implementation
-(`INT-VEL-02`). The local RHS declaration requests refresh on each invocation
-after flux evaluation; actual substage execution and external consumer timing
-require a configured Cactus run.
+After initial Con2Prim the schedule declares the diagnostic reverse call for positive
+cadence or active leakage.
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=convert_GRHayLHD_to_HydroBase_for_diagnostics?context=GRHayLHD_Prim2Con2Prim`
 
-## Caveats
+`CCTK_ANALYSIS` uses the same gate and places the diagnostic call after
+`ML_BSSN_evolCalcGroup` and before leakage luminosity and the named analysis routines,
+with `GLOBAL-EARLY,LOOP-LOCAL`.
+Claim INT-VEL-04 · declared · schedule-intent · Common
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=convert_GRHayLHD_to_HydroBase_for_diagnostics?context=CCTK_ANALYSIS`
 
-- Local formulas establish assignments, not equivalence to external
-  HydroBase semantics or safe behavior for all metric/velocity values.
-- The cadence and field-set paths remain unverified in a coupled framework
-  execution; no full schedule run is claimed.
-- Schedule declarations establish intent only; they do not prove calls ran.
+The NRPyLeakageET-active `GRHayLHD_RHS` group declares the unconditional reverse
+converter after fluxes, regardless of diagnostic cadence.
+Claim INT-VEL-05, ARCH-LIFE-07 · declared · schedule-intent · Common
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=convert_GRHayLHD_to_HydroBase?context=GRHayLHD_RHS`
+
+The converter reads lapse, shift, six metric components, and native velocity, and
+writes HydroBase velocity and `w_lorentz` as declared for the leakage RHS call.
+Claim INT-VEL-06 · visible-implementation · visible-dataflow · Common
+Evidence (descriptive behavior): `c:GRHayLHD/src/convert_GRHayLHD_to_HydroBase.c#symbol=convert_GRHayLHD_to_HydroBase`, `ccl:GRHayLHD/schedule.ccl#schedule=convert_GRHayLHD_to_HydroBase?context=GRHayLHD_RHS`
+
+With leakage inactive, the optional wrapper returns for nonpositive cadence before
+testing iteration modulo cadence. Active leakage bypasses both tests. The declaration
+and body leave coupled substage execution and external consumer timing open.
+Evidence (descriptive behavior): `c:GRHayLHD/src/convert_GRHayLHD_to_HydroBase.c#symbol=convert_GRHayLHD_to_HydroBase_for_diagnostics`
 
 ## Sources
 
-- [Interface declarations](../../../GRHayLHD/interface.ccl)
-- [Schedule declarations](../../../GRHayLHD/schedule.ccl)
-- [HydroBase-to-native converter](../../../GRHayLHD/src/convert_HydroBase_to_GRHayLHD.c)
-- [Native-to-HydroBase converter](../../../GRHayLHD/src/convert_GRHayLHD_to_HydroBase.c)
+- [interface.ccl](../../../GRHayLHD/interface.ccl)
+- [schedule.ccl](../../../GRHayLHD/schedule.ccl)
+- [convert_GRHayLHD_to_HydroBase.c](../../../GRHayLHD/src/convert_GRHayLHD_to_HydroBase.c)
+- [convert_HydroBase_to_GRHayLHD.c](../../../GRHayLHD/src/convert_HydroBase_to_GRHayLHD.c)
 
-## Related Pages
+## See Also
 
-- [Declared Schedule Lifecycle](../architecture/schedule-lifecycle.md)
-- [Primitive-Conservative Conversion](../evolution/primitive-conservative-conversion.md)
-- [GRHayLib Contract](grhaylib-contract.md)
+- See also: [Declared Schedule Lifecycle](../architecture/schedule-lifecycle.md)
+- See also: [Primitive-Conservative Conversion](../evolution/primitive-conservative-conversion.md)
+- See also: [GRHayLib Contract](grhaylib-contract.md)

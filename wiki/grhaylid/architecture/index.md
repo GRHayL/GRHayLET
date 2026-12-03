@@ -1,6 +1,6 @@
 # GRHayLID Architecture
 
-> Page status: router · Last reviewed: n/a
+> GRHayLID architecture routes · Status: router
 > Up: [GRHayLID Knowledge Base](../index.md)
 
 | Page | Use it for |

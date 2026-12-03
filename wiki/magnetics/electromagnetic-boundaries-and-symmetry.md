@@ -1,24 +1,15 @@
 # Electromagnetic Boundaries and Symmetry
 
-> Status: confirmed · Last reconciled: 07-17-2026
+> IllinoisGRMHD electromagnetic boundaries and symmetry · Status: confirmed
 > Up: [Magnetics](index.md)
 
 ## Summary
 
 `EM_BC=frozen` skips A/`phitilde` outer filling; public `copy` selection runs
 linear extrapolation for those evolved potentials, after which magnetic
-reconstruction supplies copy-style B edges. Public `Symmetry` accepts only
+reconstruction supplies copy-style lower B edges. Public `Symmetry` accepts only
 `none`. Dormant equatorial branches exist but do not constitute supported
 equatorial operation.
-
-Claim evidence:
-
-- Claim: Public `Symmetry` accepts only `none`; forced `equatorial` enters `IllinoisGRMHD_InitSymBound` parity setup rather than its impossible-string error, while a separate staggered helper explicitly aborts equatorial use. This is not supported equatorial operation.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/param.ccl` `Symmetry`; `IllinoisGRMHD/src/InitSymBound.c` branch; `symmetry_gzs_staggered.c` equatorial guard
-- Corroboration: registered `IllinoisGRMHD/src/set_gz_symmetries.c` and `compute_B_and_Bstagger_from_A.c` manual parity call sites
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=none public,equatorial source-forced; date=07-17-2026`
 
 ## Detail
 
@@ -35,11 +26,17 @@ Claim evidence:
    `2*adjacent - next-adjacent`.
 
 z-min filling runs only for `Symmetry=none`. `cctk_bbox` gates every physical
-face. B itself is rebuilt later: `IllinoisGRMHD_compute_B_and_Bstagger_from_A`
-uses clamped shifted indices for its documented lower/upper copy handling and
-then applies centered averaging. Shared frozen pairing and minimum ghost-zone
-requirements belong to
+face. Shared frozen pairing and minimum ghost-zone requirements belong to
 [Matter Boundaries and Perturbations](../evolution/matter-boundaries-and-perturbations.md).
+
+B itself is rebuilt [after this A fill](staggered-state-and-magnetic-reconstruction.md#declared-invocation-points).
+[Its curl loop](staggered-state-and-magnetic-reconstruction.md#illinoisgrmhd_compute_b_and_bstagger_from_a)
+copies only at the lower edge of each differenced axis; the routine then averages
+to centers.
+
+The EM selector and A edge body establish the applicable boundary and extrapolation
+path.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/param.ccl#parameter=EM_BC`, `c:IllinoisGRMHD/src/A_i_outer_boundaries.c#symbol=IllinoisGRMHD_A_i_outer_boundaries`, `c:IllinoisGRMHD/src/compute_B_and_Bstagger_from_A.c#symbol=IllinoisGRMHD_compute_B_and_Bstagger_from_A`
 
 ### Driver and sync declarations
 
@@ -52,6 +49,10 @@ conservatives, conditional extras, A, and `phitilde` through the empty C entry
 point `IllinoisGRMHD_sync`; reconstruction blocks separately declare `SYNC`
 for both B groups. These are CCL/Driver registrations and declarations, not an
 observed communication trace.
+
+Driver registrations select BCs by variable/group and the sync entry carries the CCL
+handoff.
+Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/specify_driver_BCs.c#symbol=IllinoisGRMHD_specify_driver_BCs`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_sync`
 
 ### Public symmetry boundary and dormant code
 
@@ -83,28 +84,27 @@ Parity data are spread across local routines:
 Therefore valid public input supports `none`; partial forced-equatorial code
 and an explicit helper abort are a support limitation, not a contradiction.
 
+The keyword permits `none`. The separate C setup contains dormant parity code and the
+staggered ghost helper diagnoses equatorial use.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/param.ccl#parameter=Symmetry`, `c:IllinoisGRMHD/src/InitSymBound.c#symbol=IllinoisGRMHD_InitSymBound`, `c:IllinoisGRMHD/src/symmetry_gzs_staggered.c#symbol=IllinoisGRMHD_set_symmetry_gzs_staggered`
+
+The post-initial declaration calls the named symmetry routine and `Sym_Bz` supplies the
+parity selection.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_set_gz_symmetries`, `c:IllinoisGRMHD/src/set_gz_symmetries.c#symbol=IllinoisGRMHD_set_gz_symmetries`, `ccl:IllinoisGRMHD/param.ccl#parameter=Sym_Bz`
+
 ## Sources
 
-- `IllinoisGRMHD/param.ccl` — `EM_BC`, `Symmetry`, and `Sym_Bz` declarations.
-- `IllinoisGRMHD/src/A_i_outer_boundaries.c` —
-  `IllinoisGRMHD_A_i_outer_boundaries`, guards and linear extrapolation.
-- `IllinoisGRMHD/src/compute_B_and_Bstagger_from_A.c` — copy-style B edge
-  handling and magnetic parity arrays.
-- `IllinoisGRMHD/src/specify_driver_BCs.c` —
-  `IllinoisGRMHD_specify_driver_BCs` EM registrations.
-- `IllinoisGRMHD/src/InitSymBound.c` — `IllinoisGRMHD_InitSymBound`, frozen
-  pairing, public/dormant symmetry branches, and parity registration.
-- `IllinoisGRMHD/src/set_gz_symmetries.c` —
-  `IllinoisGRMHD_set_gz_symmetries` post-initial equatorial calls.
-- `IllinoisGRMHD/src/symmetry_gzs_staggered.c` — equatorial abort and reflected
-  ghost-index formula.
-- `IllinoisGRMHD/src/sync.c` — empty `IllinoisGRMHD_sync` entry point.
-- `IllinoisGRMHD/schedule.ccl` — Driver, sync, A-boundary, B-reconstruction,
-  and post-initial symmetry blocks.
+- [param.ccl](../../IllinoisGRMHD/param.ccl)
+- [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
+- [A_i_outer_boundaries.c](../../IllinoisGRMHD/src/A_i_outer_boundaries.c)
+- [InitSymBound.c](../../IllinoisGRMHD/src/InitSymBound.c)
+- [compute_B_and_Bstagger_from_A.c](../../IllinoisGRMHD/src/compute_B_and_Bstagger_from_A.c)
+- [set_gz_symmetries.c](../../IllinoisGRMHD/src/set_gz_symmetries.c)
+- [specify_driver_BCs.c](../../IllinoisGRMHD/src/specify_driver_BCs.c)
+- [symmetry_gzs_staggered.c](../../IllinoisGRMHD/src/symmetry_gzs_staggered.c)
 
 ## See Also
 
-- Parent: [Magnetics](index.md)
-- Depends on: [Staggered State and Magnetic Reconstruction](staggered-state-and-magnetic-reconstruction.md)
+- See also: [Staggered State and Magnetic Reconstruction](staggered-state-and-magnetic-reconstruction.md)
 - See also: [Matter Boundaries and Perturbations](../evolution/matter-boundaries-and-perturbations.md)
 - See also: [Parameters and Runtime Controls](../integration/parameters-and-runtime-controls.md)

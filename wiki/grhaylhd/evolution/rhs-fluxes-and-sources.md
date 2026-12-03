@@ -1,14 +1,7 @@
 # RHS Fluxes and Sources
 
-> Page status: reviewed · Last reviewed: 10-04-2026
+> GRHayLHD source construction, reconstruction, and face-flux divergence · Status: confirmed
 > Up: [Evolution](index.md)
-
-## Scope and Non-Scope
-
-This page traces declared RHS ordering and visible source/flux construction in
-all four variant families plus common metric helpers. GRHayLib numerical
-semantics, formal accuracy beyond local labels, stability, and conservation
-remain external.
 
 ## Summary
 
@@ -19,71 +12,66 @@ routines reconstruct six-point primitive stencils at faces, call directional
 characteristic-speed and HLLE helpers, store fluxes, and add directional flux
 differences to RHS.
 
-## Variant Applicability
-
-| Applicability | Zero-source fields | Reconstructed extras | Extra flux/RHS accumulation |
-| --- | --- | --- | --- |
-| Common | `rho_star_rhs` | Density, pressure, three velocities | Five core conservative fluxes and RHS fields |
-| Hybrid/Simple | Core only | Hybrid density steepening uses local effective Gamma helper | None |
-| Hybrid/Simple+Entropy | Core plus `ent_star_rhs` | Adds entropy | `ent_star_flux` to `ent_star_rhs` |
-| Tabulated | Core plus `Ye_star_rhs` | Adds `Y_e`; tabulated bound and EOS helper calls | `Ye_star_flux` to `Ye_star_rhs` |
-| Tabulated+Entropy | Core plus both optional RHS fields | Adds entropy and `Y_e`; tabulated helper calls | Both optional flux/RHS pairs |
-
-## Claim-Evidence
-
-| Claim ID | Claim | Status | Evidence | Typed locator |
-| --- | --- | --- | --- | --- |
-| `EV-RHS-01` | Schedule declares flux evaluation after source evaluation. | declared | Flux group schedule | `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_evaluate_fluxes_rhs` |
-| `EV-RHS-02` | Header labels `COMPUTE_DERIV` as fourth-order derivative. | visible-implementation | Macro and adjacent local label | `macro:GRHayLHD/src/GRHayLHD.h#name=COMPUTE_DERIV` |
-| `EV-RHS-03` | Face interpolation uses four points with explicit local coefficients. | visible-implementation | Face macro | `macro:GRHayLHD/src/GRHayLHD.h#name=COMPUTE_FCVAL` |
-| `EV-RHS-04` | Hybrid RHS visibly builds sources and core flux divergence. | visible-implementation | Variant source function | `c:GRHayLHD/src/Hybrid/evaluate_sources_rhs.c#symbol=GRHayLHD_hybrid_evaluate_sources_rhs` |
-| `EV-RHS-05` | HybridEntropy flux visibly reconstructs and advects entropy. | visible-implementation | Variant flux function | `c:GRHayLHD/src/HybridEntropy/evaluate_fluxes_rhs.c#symbol=GRHayLHD_hybrid_entropy_evaluate_fluxes_rhs` |
-| `EV-RHS-06` | Tabulated flux visibly reconstructs and advects electron fraction. | visible-implementation | Variant flux function | `c:GRHayLHD/src/Tabulated/evaluate_fluxes_rhs.c#symbol=GRHayLHD_tabulated_evaluate_fluxes_rhs` |
-| `EV-RHS-07` | TabulatedEntropy flux visibly reconstructs and advects both extras. | visible-implementation | Variant flux function | `c:GRHayLHD/src/TabulatedEntropy/evaluate_fluxes_rhs.c#symbol=GRHayLHD_tabulated_entropy_evaluate_fluxes_rhs` |
-| `EV-RHS-08` | Metric-derivative helper visibly samples four offsets and applies local derivative macro. | visible-implementation | Common derivative function | `c:GRHayLHD/src/compute_metric_derivs.c#symbol=GRHayLHD_compute_metric_derivs` |
-| `EV-RHS-09` | Face helper visibly applies local interpolation macro to four input points. | visible-implementation | Common face function | `c:GRHayLHD/src/interpolate_metric_to_face.c#symbol=GRHayLHD_interpolate_metric_to_face` |
-| `EV-RHS-10` | Setup routine visibly calls an error API when any ghost-zone count is below three, with a message that local PPM requires three ghost zones. | visible-implementation | Setup precondition check | `c:GRHayLHD/src/InitSymBound.c#symbol=GRHayLHD_InitSymBound` |
-
-## Details
+## Detail
 
 ### Declared ordering
 
-`GRHayLHD_RHS` is scheduled in `MoL_CalcRHS`. Within it,
-`GRHayLHD_evaluate_sources_rhs` has no local `after` clause and
-`GRHayLHD_evaluate_fluxes_rhs` is explicitly scheduled after source group.
-Thus source-before-flux is declared ordering only.
+GRHayLHD schedules `GRHayLHD_RHS` in `MoL_CalcRHS`. Within `GRHayLHD_RHS`, the
+source group has no local `after` clause, and the flux group explicitly follows
+the source group.
+Claim EV-RHS-01 · declared · schedule-intent · Common
+Evidence (scientific/interface requirement): `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_RHS`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_evaluate_sources_rhs`, `ccl:GRHayLHD/schedule.ccl#schedule=GRHayLHD_evaluate_fluxes_rhs`
 
 ### Ghost-zone precondition
 
-`GRHayLHD_InitSymBound` visibly calls `CCTK_VERROR` when any
-`cctk_nghostzones` component is below three; its message attributes the
-requirement to this thorn's PPM implementation. This is a visible local
-precondition check, not proof that setup ran or rejected a configuration.
+`GRHayLHD_InitSymBound` visibly calls `CCTK_VERROR` if any `cctk_nghostzones` component
+is below three. The message attributes this limit to local PPM.
+Claim EV-RHS-10 · visible-implementation · visible-dataflow · Common
+Evidence (descriptive behavior): `c:GRHayLHD/src/InitSymBound.c#symbol=GRHayLHD_InitSymBound`
 
 ### Source construction
 
-Each source function loops over interior bounds defined by ghost-zone counts.
-It sets density RHS to zero and also sets active entropy/electron-fraction RHS
-to zero. It builds ADM metric and extrinsic curvature from local gridfunctions,
-loads mode primitives with `BU[0..2] = 0`, limits velocity and computes `u0`,
-then obtains metric derivatives in all three directions through
+The Hybrid/Simple source function loops over interior bounds defined by
+ghost-zone counts and sets density RHS to zero. It builds ADM metric and
+extrinsic curvature from local gridfunctions, loads mode primitives with
+`BU[0..2] = 0`, limits velocity and computes `u0`, then obtains metric
+derivatives in all three directions through
 `GRHayLHD_compute_metric_derivs`. Finally it calls
 `ghl_calculate_source_terms` and assigns returned tau and momentum sources.
+Claim EV-RHS-04 · visible-implementation · visible-call-order · Hybrid/Simple
+Evidence (descriptive behavior): `c:GRHayLHD/src/Hybrid/evaluate_sources_rhs.c#symbol=GRHayLHD_hybrid_evaluate_sources_rhs`
+Impact (grhaylhd-variant-c): Recheck source initialization, metric-derivative inputs, and optional zero-source fields in each EOS/entropy body.
+
+The [mode table](#independent-inspection-notes) gives the optional zero sources
+added by the other three bodies.
+
+The separate flux bodies add the [signed conservative divergence](#directional-divergence-by-mode).
 
 `GRHayLHD_compute_metric_derivs` samples offsets minus two, minus one, plus one,
 plus two and applies `COMPUTE_DERIV` times inverse spacing to lapse, shift, and
-six spatial-metric components. Header comment explicitly labels this macro
-fourth-order. It zero-initializes derivative storage and assigns raw lapse,
+six spatial-metric components. The header labels the derivative formula fourth-order. It zero-initializes derivative storage and assigns raw lapse,
 shift, and symmetric metric derivatives without calling the physical-metric
-constructor or computing an inverse. Claim is limited to the local label and
-formula; no measured order is asserted.
+constructor or computing an inverse. The label describes the formula. Measured order requires numerical evidence.
+Claim EV-RHS-08 · visible-implementation · visible-dataflow · Common
+Evidence (descriptive behavior): `c:GRHayLHD/src/compute_metric_derivs.c#symbol=GRHayLHD_compute_metric_derivs`, `macro:GRHayLHD/src/GRHayLHD.h#name=COMPUTE_DERIV`
+
+The header labels `COMPUTE_DERIV` as fourth order.
+Claim EV-RHS-02 · visible-implementation · visible-formula · Common
+Evidence (descriptive behavior): `macro:GRHayLHD/src/GRHayLHD.h#name=COMPUTE_DERIV`
 
 ### Face metric and primitive reconstruction
 
-`GRHayLHD_interpolate_metric_to_face` applies `COMPUTE_FCVAL` to four values at
-offsets minus two, minus one, zero, plus one with coefficients `-0.0625`,
+`GRHayLHD_interpolate_metric_to_face` applies `COMPUTE_FCVAL` independently to
+lapse, shift, and six spatial-metric components at offsets minus two, minus one,
+zero, plus one.
+Claim EV-RHS-09 · visible-implementation · visible-dataflow · Common
+Evidence (descriptive behavior): `c:GRHayLHD/src/interpolate_metric_to_face.c#symbol=GRHayLHD_interpolate_metric_to_face`, `macro:GRHayLHD/src/GRHayLHD.h#name=COMPUTE_FCVAL`
+
+`COMPUTE_FCVAL` combines its four arguments with coefficients `-0.0625`,
 `0.5625`, `0.5625`, `-0.0625`. This page calls it four-point interpolation and
 makes no unsupported order claim.
+Claim EV-RHS-03 · visible-implementation · visible-formula · Common
+Evidence (descriptive behavior): `macro:GRHayLHD/src/GRHayLHD.h#name=COMPUTE_FCVAL`
 
 For each of three flux directions, variant code collects six values at offsets
 minus three through plus two for density, pressure, velocities, and active
@@ -107,31 +95,44 @@ field.
 
 ### Independent inspection notes
 
-All four source files construct matching mode primitive fields and zero matching
-advected-source RHS fields. All four flux files share core stencil shape but
-use distinct mode-specific HLLE symbols and optional reconstruction/flux
-fields. Similar structure is not treated as identity.
+| Mode | Mode-specific source body |
+| --- | --- |
+| Hybrid/Simple | Initializes the density source and sets tau/momentum sources. (Ev: `c:GRHayLHD/src/Hybrid/evaluate_sources_rhs.c#symbol=GRHayLHD_hybrid_evaluate_sources_rhs`) |
+| Hybrid/Simple+Entropy | Also initializes the entropy source to zero. (Ev: `c:GRHayLHD/src/HybridEntropy/evaluate_sources_rhs.c#symbol=GRHayLHD_hybrid_entropy_evaluate_sources_rhs`) |
+| Tabulated | Also initializes the electron-fraction source to zero. (Ev: `c:GRHayLHD/src/Tabulated/evaluate_sources_rhs.c#symbol=GRHayLHD_tabulated_evaluate_sources_rhs`) |
+| Tabulated+Entropy | Initializes both optional sources to zero. (Ev: `c:GRHayLHD/src/TabulatedEntropy/evaluate_sources_rhs.c#symbol=GRHayLHD_tabulated_entropy_evaluate_sources_rhs`) |
 
-## Caveats
+### Directional divergence by mode
 
-- PPM, steepening, characteristic-speed, HLLE, bounds, and EOS helper semantics
-  are delegated to GRHayLib.
-- Source-before-flux is a CCL declaration, not observed scheduler execution.
-- Local comments still use some MHD wording; zero `BU` and hydrodynamic state
-  do not create magnetic evolution.
-- No build, run, convergence, stability, or conservation claim is made.
+| Mode | Accumulated flux differences |
+| --- | --- |
+| Hybrid/Simple | Adds the core divergence in the separate Hybrid flux body. (Ev: `c:GRHayLHD/src/Hybrid/evaluate_fluxes_rhs.c#symbol=GRHayLHD_hybrid_evaluate_fluxes_rhs`) |
+| Hybrid/Simple+Entropy | Reconstructs and advects entropy. (Claim EV-RHS-05 · visible-implementation · visible-dataflow · Hybrid/Simple+Entropy) (Ev: `c:GRHayLHD/src/HybridEntropy/evaluate_fluxes_rhs.c#symbol=GRHayLHD_hybrid_entropy_evaluate_fluxes_rhs`) |
+| Tabulated | Reconstructs and advects electron fraction. (Claim EV-RHS-06 · visible-implementation · visible-dataflow · Tabulated) (Ev: `c:GRHayLHD/src/Tabulated/evaluate_fluxes_rhs.c#symbol=GRHayLHD_tabulated_evaluate_fluxes_rhs`) |
+| Tabulated+Entropy | Reconstructs and advects both optional fields. (Claim EV-RHS-07 · visible-implementation · visible-dataflow · Tabulated+Entropy) (Ev: `c:GRHayLHD/src/TabulatedEntropy/evaluate_fluxes_rhs.c#symbol=GRHayLHD_tabulated_entropy_evaluate_fluxes_rhs`) |
+
+The before/after-face signs and loop bounds come from the flux bodies. External
+PPM, EOS, wave-speed, and HLLE semantics require separate evidence.
+Impact (grhaylhd-variant-c): Recheck the six-point offsets, directional flux differential, tabulated inversion error checks, and optional RHS fields in each flux body.
 
 ## Sources
 
-- [Schedule declarations](../../../GRHayLHD/schedule.ccl)
-- [Setup precondition](../../../GRHayLHD/src/InitSymBound.c)
-- [Common header macros](../../../GRHayLHD/src/GRHayLHD.h)
-- [Metric derivative helper](../../../GRHayLHD/src/compute_metric_derivs.c)
-- [Face metric interpolation](../../../GRHayLHD/src/interpolate_metric_to_face.c)
-- Four source and four flux implementations under [variant source tree](../../../GRHayLHD/src)
+- [schedule.ccl](../../../GRHayLHD/schedule.ccl)
+- [GRHayLHD.h](../../../GRHayLHD/src/GRHayLHD.h)
+- [src/Hybrid/evaluate_fluxes_rhs.c](../../../GRHayLHD/src/Hybrid/evaluate_fluxes_rhs.c)
+- [src/Hybrid/evaluate_sources_rhs.c](../../../GRHayLHD/src/Hybrid/evaluate_sources_rhs.c)
+- [src/HybridEntropy/evaluate_fluxes_rhs.c](../../../GRHayLHD/src/HybridEntropy/evaluate_fluxes_rhs.c)
+- [src/HybridEntropy/evaluate_sources_rhs.c](../../../GRHayLHD/src/HybridEntropy/evaluate_sources_rhs.c)
+- [InitSymBound.c](../../../GRHayLHD/src/InitSymBound.c)
+- [src/Tabulated/evaluate_fluxes_rhs.c](../../../GRHayLHD/src/Tabulated/evaluate_fluxes_rhs.c)
+- [src/Tabulated/evaluate_sources_rhs.c](../../../GRHayLHD/src/Tabulated/evaluate_sources_rhs.c)
+- [src/TabulatedEntropy/evaluate_fluxes_rhs.c](../../../GRHayLHD/src/TabulatedEntropy/evaluate_fluxes_rhs.c)
+- [src/TabulatedEntropy/evaluate_sources_rhs.c](../../../GRHayLHD/src/TabulatedEntropy/evaluate_sources_rhs.c)
+- [compute_metric_derivs.c](../../../GRHayLHD/src/compute_metric_derivs.c)
+- [interpolate_metric_to_face.c](../../../GRHayLHD/src/interpolate_metric_to_face.c)
 
-## Related Pages
+## See Also
 
-- [EOS and Entropy Variants](eos-entropy-variants.md)
-- [Declared Schedule Lifecycle](../architecture/schedule-lifecycle.md)
-- [Primitive-Conservative Conversion](primitive-conservative-conversion.md)
+- See also: [EOS and Entropy Variants](eos-entropy-variants.md)
+- See also: [Declared Schedule Lifecycle](../architecture/schedule-lifecycle.md)
+- See also: [Primitive-Conservative Conversion](primitive-conservative-conversion.md)

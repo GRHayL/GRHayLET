@@ -1,6 +1,6 @@
 # IllinoisGRMHD Overview
 
-> Status: confirmed · Last reconciled: 07-17-2026
+> IllinoisGRMHD purpose and source boundaries · Status: confirmed
 > Up: [Architecture](index.md)
 
 ## Summary
@@ -15,18 +15,20 @@ internals remain outside this KB.
 
 ### Purpose and Provenance
 
-README `Purpose` and ThornGuide `Introduction` describe a high-resolution
-shock-capturing GRMHD evolution thorn built on GRHayL through GRHayLib. They
-attribute lineage to the original IllinoisGRMHD and Illinois Numerical
-Relativity code, list Samuel Cupp, Leonardo Rosa Werneck, Terrence Pierre
-Jacques, and Zachariah B. Etienne as current authors, and identify BSD-2 in the
-README. README also lists maintainers and required/optional citations.
+README `Purpose` and ThornGuide `Introduction` describe a GRMHD evolution thorn
+built on GRHayL through GRHayLib; README `Purpose` names its high-resolution
+shock-capturing scheme. Both say GRHayL derives or adapts core code from the
+original IllinoisGRMHD thorn. README `Purpose` calls that thorn a rewrite of the
+Illinois Numerical Relativity group's GRMHD code.
+Evidence (descriptive behavior): `doc:IllinoisGRMHD/README#section=1. Purpose`, `doc:IllinoisGRMHD/doc/documentation.tex#section=Introduction`
 
-Claim evidence:
-- Claim: IllinoisGRMHD is documented as a GRMHD evolution thorn built on GRHayL via GRHayLib; this KB does not claim GRHayL internals.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/README`, `Purpose`
-- Corroboration: registered `IllinoisGRMHD/doc/documentation.tex`, `Introduction`; `IllinoisGRMHD/configuration.ccl`, declared `GRHayL` requirement
+The README header lists Samuel Cupp, Leonardo Rosa Werneck, Terrence Pierre
+Jacques, and Zachariah B. Etienne as authors, lists maintainers, and identifies
+BSD-2. The ThornGuide author line names the same four people.
+
+The README `REQUIRED CITATIONS:` section lists required citations, followed by
+optional ones.
+Evidence (descriptive behavior): `doc:IllinoisGRMHD/README#section=REQUIRED CITATIONS:`
 
 ### Repository Shape
 
@@ -38,9 +40,14 @@ Claim evidence:
 - `src/Hybrid`, `HybridEntropy`, `Tabulated`, and `TabulatedEntropy` contain
   parallel conversion, recovery, boundary, perturbation, source, and flux
   implementations.
-- `par/` contains six example configurations. `test/` contains the CCL test
-  declaration, top-level and checked-in per-case parfiles, and `.asc` outputs.
-  File presence alone is not a current test result.
+- `par/` contains shipped examples. The [test declaration](../validation/test-harness-and-oracles.md#testccl-contract)
+  and [file roles](../validation/test-harness-and-oracles.md#file-role-inventory)
+  distinguish the inputs, checked-in companions, and reference outputs and give
+  the limits of that evidence.
+
+The build declares the common inputs and recursive families. The configuration requires
+HDF5 and GRHayL.
+Evidence (descriptive behavior): `build:IllinoisGRMHD/src/make.code.defn#field=SRCS`, `build:IllinoisGRMHD/src/make.code.defn#field=SUBDIRS`, `ccl:IllinoisGRMHD/configuration.ccl#requirement=HDF5 GRHayL`
 
 ### Responsibility Boundary
 
@@ -58,31 +65,18 @@ AMR boundaries, and says uniform-grid results are equivalent to staggered
 flux-constrained transport. Treat these as repository-attributed design intent,
 not a newly executed divergence/AMR theorem. Exact local placement and curl
 construction belong to [Staggered State and Magnetic Reconstruction](../magnetics/staggered-state-and-magnetic-reconstruction.md).
-
-Claim evidence:
-- Claim: Repository documentation attributes divergence-control and uniform-grid equivalence intent to staggered vector-potential evolution; initial static ingest does not validate those guarantees.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/README`, `Purpose`
-- Corroboration: registered `IllinoisGRMHD/interface.ccl`, `Ax`, `Ay`, `Az`, and `phitilde` declarations establish local staggered state but not numerical guarantees
+Evidence (descriptive behavior): `doc:IllinoisGRMHD/README#section=1. Purpose`; corroboration: `ccl:IllinoisGRMHD/interface.ccl#group=Ax`, `ccl:IllinoisGRMHD/interface.ccl#group=Ay`, `ccl:IllinoisGRMHD/interface.ccl#group=Az`, `ccl:IllinoisGRMHD/interface.ccl#group=phitilde`
 
 ## Sources
 
-- [`IllinoisGRMHD/README`](../../IllinoisGRMHD/README) — authors, maintainers,
-  license, `Purpose`, modeled systems, and citations.
-- [`IllinoisGRMHD/doc/documentation.tex`](../../IllinoisGRMHD/doc/documentation.tex)
-  — `Introduction`, `Parameters`, `Updating Old Parfiles`, and acknowledgements.
-- [`IllinoisGRMHD/configuration.ccl`](../../IllinoisGRMHD/configuration.ccl) —
-  declared HDF5 and GRHayL requirements.
-- [`IllinoisGRMHD/src/make.code.defn`](../../IllinoisGRMHD/src/make.code.defn)
-  — common `SRCS` and four variant `SUBDIRS` repository shape.
-- [`IllinoisGRMHD/test/test.ccl`](../../IllinoisGRMHD/test/test.ccl) — local
-  test-declaration role; representative checked-in generated-evidence roles are
-  [`Balsara1/rho.x.asc`](../../IllinoisGRMHD/test/Balsara1/rho.x.asc) and
-  [`magnetizedTOV/rho.maximum.asc`](../../IllinoisGRMHD/test/magnetizedTOV/rho.maximum.asc).
+- [README](../../IllinoisGRMHD/README)
+- [configuration.ccl](../../IllinoisGRMHD/configuration.ccl)
+- [documentation.tex](../../IllinoisGRMHD/doc/documentation.tex)
+- [interface.ccl](../../IllinoisGRMHD/interface.ccl)
+- [make.code.defn](../../IllinoisGRMHD/src/make.code.defn)
 
 ## See Also
 
-- Parent: [Architecture](index.md)
 - See also: [Cactus Surface and Build](cactus-surface-and-build.md)
-- Depends on: [HydroBase, GRHayLib, and Tmunu](../integration/hydrobase-grhaylib-and-tmunu.md)
+- See also: [HydroBase, GRHayLib, and Tmunu](../integration/hydrobase-grhaylib-and-tmunu.md)
 - See also: [Staggered State and Magnetic Reconstruction](../magnetics/staggered-state-and-magnetic-reconstruction.md)

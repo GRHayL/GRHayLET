@@ -1,6 +1,6 @@
 # Matter Boundaries and Perturbations
 
-> Status: confirmed · Last reconciled: 10-02-2026
+> IllinoisGRMHD matter edges and deterministic perturbations · Status: confirmed
 > Up: [Evolution](index.md)
 
 ## Summary
@@ -11,20 +11,12 @@ ghost widths, and rebuild limited primitives plus conservatives per face.
 Separate gates perturb initial primitives or conservatives before every
 recovery.
 
-Claim evidence:
-
-- Claim: Local matter boundary code implements the stated frozen/iteration/refinement/equal-ghost guards, copy/outflow face fills, and family limit/recompute steps; perturbation gates and fields are schedule/code declarations, not observed execution.
-- Role: public/scientific contract
-- Deciding authority: registered aggregates `illinoisgrmhd-hybrid`, `illinoisgrmhd-hybrid-entropy`, `illinoisgrmhd-tabulated`, and `illinoisgrmhd-tabulated-entropy`; four `*_hydro_outer_boundaries` and eight perturbation functions
-- Corroboration: registered `IllinoisGRMHD/param.ccl` controls, `schedule.ccl` groups, and `src/InitSymBound.c` shared preconditions
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=copy,outflow,frozen and four EOS families; date=07-17-2026`
-
 ## Detail
 
 ### Shared setup constraints
 
 At `BASEGRID`, `IllinoisGRMHD_InitSymBound` enforces two preconditions:
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_InitSymBound`, `c:IllinoisGRMHD/src/InitSymBound.c#symbol=IllinoisGRMHD_InitSymBound`, `ccl:IllinoisGRMHD/param.ccl#parameter=Matter_BC`
 
 - `Matter_BC=frozen` and `EM_BC=frozen` must be selected together; selecting
   only one is a fatal error.
@@ -37,6 +29,9 @@ Parameter declarations and defaults route to
 [Parameters and Runtime Controls](../integration/parameters-and-runtime-controls.md).
 
 ### Matter boundary control and ordering
+
+Con2Prim declares the matter boundary stage after conservative recovery.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_hydro_outer_boundaries`
 
 `IllinoisGRMHD_hydro_outer_boundaries` is declared after Con2Prim. Each of the
 four family functions follows the same guards and face order:
@@ -61,20 +56,38 @@ when no finite state satisfies both constraints.
 At every filled point, centered B is taken from the destination point. The
 family helper initializes/enforces the local metric, applies primitive limits
 and computes `u0`, computes conservatives, then writes corrected primitives
-and `rho_star`, `tau`, and `Stilde`. HybridEntropy also copies/writes entropy
-and `ent_star`; Tabulated copies/writes `Y_e`, temperature, and `Ye_star`;
-TabulatedEntropy does both. Boundary-fill limiting and recomputation are owned
-here, not by ordinary conversion.
+and `rho_star`, `tau`, and `Stilde`. HybridEntropy also copies/writes thorn-owned
+`hybrid_entropy`, writes `ent_star`, and sets HydroBase entropy to NaN;
+Tabulated copies/writes `Y_e`, temperature, and `Ye_star`; TabulatedEntropy
+copies/writes HydroBase entropy and `ent_star` plus those Tabulated fields.
+Boundary-fill limiting and recomputation are owned here, not by ordinary
+conversion.
+
+| Family | Copy/outflow body |
+| --- | --- |
+| Hybrid | Face fills (Ev: `c:IllinoisGRMHD/src/Hybrid/hydro_outer_boundaries.c#symbol=IllinoisGRMHD_hybrid_hydro_outer_boundaries`) |
+| HybridEntropy | Face fills (Ev: `c:IllinoisGRMHD/src/HybridEntropy/hydro_outer_boundaries.c#symbol=IllinoisGRMHD_hybrid_entropy_hydro_outer_boundaries`) |
+| Tabulated | Face fills (Ev: `c:IllinoisGRMHD/src/Tabulated/hydro_outer_boundaries.c#symbol=IllinoisGRMHD_tabulated_hydro_outer_boundaries`) |
+| TabulatedEntropy | Face fills (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/hydro_outer_boundaries.c#symbol=IllinoisGRMHD_tabulated_entropy_hydro_outer_boundaries`) |
 
 ### Driver registration
 
 `IllinoisGRMHD_specify_driver_BCs` registers `none` for HydroBase rho,
 pressure, internal energy, entropy, `Y_e`, and temperature, plus IllinoisGRMHD
 velocity, conservative, `ent_star`, and `Ye_star` fields. Its source comment
-says IllinoisGRMHD handles these manually. Registration is unconditional in
-this file even when a field is unused by the active family.
+says IllinoisGRMHD handles these manually. These registrations are
+unconditional even when a field is unused by the active family. The thorn-owned
+`hybrid_entropy` is registered only when `evolve_entropy` is true and
+`EOS_type` is not `Tabulated`.
+Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/specify_driver_BCs.c#symbol=IllinoisGRMHD_specify_driver_BCs`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_specify_driver_BCs`
 
 ### Perturbation gates and fields
+
+The initial and recovery perturbation groups are guarded by separate controls.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_perturb_primitives`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_perturb_conservatives`
+
+Both controls are declared separately, and the shared helper builds the deterministic factor.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/param.ccl#parameter=perturb_initial_data`, `ccl:IllinoisGRMHD/param.ccl#parameter=perturb_every_con2prim`, `c:IllinoisGRMHD/src/IllinoisGRMHD.h#symbol=IllinoisGRMHD_one_plus_pert`
 
 If `perturb_initial_data` is true, the selected family primitive perturbation
 is declared after HydroBase ingress and before A-to-B reconstruction,
@@ -87,14 +100,6 @@ is a counter-based hash of `random_seed`, the global grid index
 a fixed global grid, the factor does not depend on OpenMP scheduling or the
 process-local offset. Refinement-level/map identity is not encoded; this is
 not a full-evolution reproducibility guarantee.
-
-Claim evidence:
-- Claim: Perturbation factors are computed from seed/global-index/slot tuples, independently of OpenMP draw order on a fixed global grid; evolution reproducibility is not established.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/src/IllinoisGRMHD.h`, IllinoisGRMHD_mix64 and IllinoisGRMHD_one_plus_pert; `IllinoisGRMHD/src/*/perturb_primitives.c` and `IllinoisGRMHD/src/*/perturb_conservatives.c`, index and slot arguments
-- Corroboration: registered `IllinoisGRMHD/param.ccl`, random_seed and random_pert declarations
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=local source and declaration inspection; date=10-02-2026`
 
 All primitive variants perturb rho, pressure, three velocities, `phitilde`,
 and `Ax/Ay/Az`; HybridEntropy derives its proxy later from the perturbed
@@ -109,46 +114,47 @@ declared after B reconstruction and before Con2Prim. All variants perturb
 both. These routines expose no local perturbation counter or result log.
 File presence and schedule declarations do not prove fixture execution.
 
+| Family | Primitive factor and fields | Conservative factor and fields |
+| --- | --- | --- |
+| Hybrid | Primitive body (Ev: `c:IllinoisGRMHD/src/Hybrid/perturb_primitives.c#symbol=IllinoisGRMHD_hybrid_perturb_primitives`) | Conservative body (Ev: `c:IllinoisGRMHD/src/Hybrid/perturb_conservatives.c#symbol=IllinoisGRMHD_hybrid_perturb_conservatives`) |
+| HybridEntropy | Primitive body (Ev: `c:IllinoisGRMHD/src/HybridEntropy/perturb_primitives.c#symbol=IllinoisGRMHD_hybrid_entropy_perturb_primitives`) | Conservative body (Ev: `c:IllinoisGRMHD/src/HybridEntropy/perturb_conservatives.c#symbol=IllinoisGRMHD_hybrid_entropy_perturb_conservatives`) |
+| Tabulated | Primitive body (Ev: `c:IllinoisGRMHD/src/Tabulated/perturb_primitives.c#symbol=IllinoisGRMHD_tabulated_perturb_primitives`) | Conservative body (Ev: `c:IllinoisGRMHD/src/Tabulated/perturb_conservatives.c#symbol=IllinoisGRMHD_tabulated_perturb_conservatives`) |
+| TabulatedEntropy | Primitive body (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/perturb_primitives.c#symbol=IllinoisGRMHD_tabulated_entropy_perturb_primitives`) | Conservative body (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/perturb_conservatives.c#symbol=IllinoisGRMHD_tabulated_entropy_perturb_conservatives`) |
+
 ### Joint outflow constraint
 
 `IllinoisGRMHD_enforce_outflow` enumerates active coordinate-face sets to find
 the minimum spatial-metric norm of `v+beta` subject to the outflow signs. If
 the requested state exceeds the Lorentz bound, it shortens the segment from
-that feasible state to the sign-clamped target. Boundary helpers call it after
-EOS/primitive limiting and before conservative recomputation. Infeasible
-constraints cause a clear error rather than an inward or superluminal state.
-
-Claim evidence:
-- Claim: Boundary helpers enforce coordinate outflow and the Lorentz constraint together, before final packing; initialization perturbations precede a synchronized magnetic curl.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/src/enforce_outflow.c, IllinoisGRMHD_enforce_outflow`
-- Corroboration: registered `IllinoisGRMHD/schedule.ccl, affected declarations`
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=local source and declaration inspection; date=10-02-2026`
+that feasible state to the sign-clamped target. It returns false when it finds
+no finite state that meets both constraints. For `Matter_BC=outflow`, the
+[family boundary bodies](#matter-boundary-control-and-ordering) call it after
+primitive limiting and stop with an error on a false result.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/enforce_outflow.c#symbol=IllinoisGRMHD_enforce_outflow`
 
 ## Sources
 
-- `IllinoisGRMHD/src/enforce_outflow.c` — joint velocity constraints.
-
-- `IllinoisGRMHD/param.ccl` — `Matter_BC`, `random_seed`, `random_pert`,
-  `perturb_initial_data`, and `perturb_every_con2prim` declarations.
-- `IllinoisGRMHD/schedule.ccl` — groups
-  `IllinoisGRMHD_hydro_outer_boundaries`,
-  `IllinoisGRMHD_perturb_primitives`, and
-  `IllinoisGRMHD_perturb_conservatives`.
-- Registered aggregates `illinoisgrmhd-hybrid`,
-  `illinoisgrmhd-hybrid-entropy`, `illinoisgrmhd-tabulated`, and
-  `illinoisgrmhd-tabulated-entropy` — four `*_hydro_outer_boundaries`, four
-  `*_perturb_primitives`, and four `*_perturb_conservatives` functions.
-- `IllinoisGRMHD/src/IllinoisGRMHD.h` — `IllinoisGRMHD_one_plus_pert` function.
-- `IllinoisGRMHD/src/InitSymBound.c` —
-  `IllinoisGRMHD_InitSymBound` frozen pairing and PPM ghost-zone checks.
-- `IllinoisGRMHD/src/specify_driver_BCs.c` —
-  `IllinoisGRMHD_specify_driver_BCs` matter-side registrations.
+- [param.ccl](../../IllinoisGRMHD/param.ccl)
+- [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
+- [src/Hybrid/hydro_outer_boundaries.c](../../IllinoisGRMHD/src/Hybrid/hydro_outer_boundaries.c)
+- [src/Hybrid/perturb_conservatives.c](../../IllinoisGRMHD/src/Hybrid/perturb_conservatives.c)
+- [src/Hybrid/perturb_primitives.c](../../IllinoisGRMHD/src/Hybrid/perturb_primitives.c)
+- [src/HybridEntropy/hydro_outer_boundaries.c](../../IllinoisGRMHD/src/HybridEntropy/hydro_outer_boundaries.c)
+- [src/HybridEntropy/perturb_conservatives.c](../../IllinoisGRMHD/src/HybridEntropy/perturb_conservatives.c)
+- [src/HybridEntropy/perturb_primitives.c](../../IllinoisGRMHD/src/HybridEntropy/perturb_primitives.c)
+- [IllinoisGRMHD.h](../../IllinoisGRMHD/src/IllinoisGRMHD.h)
+- [InitSymBound.c](../../IllinoisGRMHD/src/InitSymBound.c)
+- [src/Tabulated/hydro_outer_boundaries.c](../../IllinoisGRMHD/src/Tabulated/hydro_outer_boundaries.c)
+- [src/Tabulated/perturb_conservatives.c](../../IllinoisGRMHD/src/Tabulated/perturb_conservatives.c)
+- [src/Tabulated/perturb_primitives.c](../../IllinoisGRMHD/src/Tabulated/perturb_primitives.c)
+- [src/TabulatedEntropy/hydro_outer_boundaries.c](../../IllinoisGRMHD/src/TabulatedEntropy/hydro_outer_boundaries.c)
+- [src/TabulatedEntropy/perturb_conservatives.c](../../IllinoisGRMHD/src/TabulatedEntropy/perturb_conservatives.c)
+- [src/TabulatedEntropy/perturb_primitives.c](../../IllinoisGRMHD/src/TabulatedEntropy/perturb_primitives.c)
+- [enforce_outflow.c](../../IllinoisGRMHD/src/enforce_outflow.c)
+- [specify_driver_BCs.c](../../IllinoisGRMHD/src/specify_driver_BCs.c)
 
 ## See Also
 
-- Parent: [Evolution](index.md)
-- Depends on: [Con2Prim Recovery and Diagnostics](con2prim-recovery-and-diagnostics.md)
+- See also: [Con2Prim Recovery and Diagnostics](con2prim-recovery-and-diagnostics.md)
 - See also: [Electromagnetic Boundaries and Symmetry](../magnetics/electromagnetic-boundaries-and-symmetry.md)
 - See also: [Parameters and Runtime Controls](../integration/parameters-and-runtime-controls.md)

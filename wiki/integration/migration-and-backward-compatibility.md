@@ -1,33 +1,15 @@
 # Migration and Backward Compatibility
 
-> Status: confirmed · Last reconciled: 10-02-2026
+> IllinoisGRMHD migration guidance and current compatibility · Status: confirmed
 > Up: [Integration](index.md)
 
 ## Summary
 
-ThornGuide documents migration from old IllinoisGRMHD parfiles to GRHayLib-
-based controls. Current tree still compiles compatibility C files, retains
-deprecated variables and parameters, and conditionally schedules compatibility
-when `ID_converter_ILGRMHD` is active. This current-tree fact does not guarantee
-support in any Einstein Toolkit release.
-
-Claim status: stale; contradiction: CONTR-0001.
-[Contradiction record](../contradictions.md#contr-0001)
-documents ThornGuide's `ET_2024_11` sunset statement versus current compiled,
-conditionally scheduled compatibility surfaces.
-
-Claim evidence:
-
-- Claim: Current tree retains compiled, conditionally scheduled compatibility,
-  but this does not guarantee support in any external Einstein Toolkit release.
-- Role: public/scientific contract
-- Deciding authority: `IllinoisGRMHD/src/make.code.defn::SRCS` and
-  `IllinoisGRMHD/schedule.ccl::Backward compatibility scheduling`
-- Corroboration: `IllinoisGRMHD/doc/documentation.tex::Updating Old Parfiles`
-  supplies conflicting sunset claim; `IllinoisGRMHD/interface.ccl::backward compatibility`
-  retains old variables
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-applicable; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=not-run; options=static source/build/CCL/doc inspection; date=07-17-2026`
+The ThornGuide documents migration from old IllinoisGRMHD parfiles to
+GRHayLib-based controls. The current build manifest lists both compatibility
+C files in `SRCS`. The tree also retains deprecated variables and parameters
+and declares compatibility schedules gated by `ID_converter_ILGRMHD`.
+Release support remains unresolved.
 
 ## Detail
 
@@ -35,6 +17,7 @@ Claim evidence:
 
 Mappings below are ThornGuide migration guidance, not independently inferred
 equivalence:
+Evidence (normative rule): `doc:IllinoisGRMHD/doc/documentation.tex#section=Updating Old Parfiles`
 
 | Old setting | Documented replacement |
 | --- | --- |
@@ -63,38 +46,28 @@ Guide marks `IllinoisGRMHD::tau_atm` and
 automatically computed by GRHayLib; second feature as unavailable. It also
 marks `verbose` options `essential` and `essential+iteration output` deprecated.
 Current `param.ccl` still accepts all of these.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/param.ccl#parameter=tau_atm`, `ccl:IllinoisGRMHD/param.ccl#parameter=conserv_to_prims_debug`, `ccl:IllinoisGRMHD/param.ccl#parameter=verbose`
 
 ### Magnetic-definition migration
 
-ThornGuide says GRHayL-based quantities use old magnetic quantities rescaled
-by `(4*pi)^(-1/2)`. To support old initial-data thorns, it says default assumes
-HydroBase B and A use old definition. Current `rescale_magnetics=yes` implements
-that Avec ingress factor only. Setting `no` makes ingress factor one.
-Egress always publishes canonical normalized Bvec, independently of this
-compatibility switch. These are local conversion facts and documented migration intent; no
-claim is made about definitions inside external thorns.
+ThornGuide describes normalization by `(4*pi)^(-1/2)` and asks consumers to use
+exported `Bvec` directly. It identifies a revision difference in external smallbPoynET.
+Evidence (normative rule): `doc:IllinoisGRMHD/doc/documentation.tex#section=Updating Old Parfiles`
 
-ThornGuide also tells consumers to use exported `Bvec` as given, without another
-`1/sqrt(4*pi)`. It says the updated smallbPoynET diagnostic does so and earlier
-revisions do not, and that IllinoisGRMHD cannot detect the installed revision and
-rejects none, so users must update smallbPoynET themselves. The
-[HydroBase boundary](hydrobase-grhaylib-and-tmunu.md) page owns the local export
-facts; consumer behavior is not established here.
-
-Claim evidence:
-- Claim: ThornGuide documents that consumers must use exported `Bvec` without another `1/sqrt(4*pi)`, that the updated smallbPoynET does so and earlier revisions do not, and that IllinoisGRMHD does not reject smallbPoynET; this is documented migration guidance, not locally verified consumer behavior.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/doc/documentation.tex`, `Updating Old Parfiles` magnetic migration paragraph
-- Corroboration: registered `IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c`, `convert_IllinoisGRMHD_to_HydroBase` writes `Bvec` with a unit factor and the file defines no check on smallbPoynET
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=not-applicable; options=documentation and local source inspection; date=10-02-2026`
+See the [ingress](hydrobase-grhaylib-and-tmunu.md#hydrobase-ingress) and [egress](hydrobase-grhaylib-and-tmunu.md#hydrobase-egress-and-cadence) definitions for the local factor and parameter controls.
 
 ### Compatibility retained in current tree
 
 `src/make.code.defn` includes both `backward_compatible_initialize.c` and
-`backward_compatible_data.c` in current source list. `interface.ccl` retains
-deprecated `psi6phi`, `rho_b`, `P`, and `Bx/By/Bz` grid functions. `param.ccl`
-retains ten old controls listed on parameter owner page.
+`backward_compatible_data.c` in current source list.
+Evidence (scientific/interface requirement): `build:IllinoisGRMHD/src/make.code.defn#field=SRCS`
+
+`interface.ccl` retains deprecated `psi6phi`, `rho_b`, `P`, and `Bx/By/Bz`
+grid functions.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#group=em_psi6phi`, `ccl:IllinoisGRMHD/interface.ccl#group=grmhd_primitives_allbutBi`, `ccl:IllinoisGRMHD/interface.ccl#group=grmhd_primitives_Bi`
+
+`param.ccl` retains the ten deprecated controls listed in the
+[deprecated parameter inventory](parameters-and-runtime-controls.md#deprecated-illinoisgrmhd-controls).
 
 All compatibility scheduling is under
 `CCTK_IsThornActive("ID_converter_ILGRMHD")`:
@@ -113,6 +86,7 @@ sets a fixed compatibility configuration including Noble2D primary and Font1D
 first backup, no entropy or temperature evolution, and hybrid EOS setup from
 deprecated parameters. These are visible call inputs, not claims about GRHayL
 algorithms.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/backward_compatible_initialize.c#symbol=IllinoisGRMHD_backward_compatible_initialize`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_backward_compatible_initialize`
 
 Data copier assigns HydroBase `rho/press`, centered B, and `phitilde` into
 deprecated `rho_b/P`, `Bx/By/Bz`, and `psi6phi`. Conversion routine separately
@@ -121,18 +95,14 @@ mandatory compatibility initialization is cadence-independent. The wrapper
 bypasses diagnostic cadence when NRPyLeakageET is active. With leakage inactive,
 it checks whether old `Convert_to_HydroBase` thorn is active and, if so, reads its
 cadence dynamically, checking availability and nonpositive cadence before modulo.
-
-Claim evidence:
-
-- Claim: The diagnostic wrapper bypasses cadence with NRPyLeakageET active. With leakage inactive and the old Convert_to_HydroBase thorn active, it obtains the legacy cadence, checks parameter availability, and guards nonpositive values before modulo. This is a visible compatibility path, not proof that the legacy thorn is available or executes.
-- Role: descriptive behavior
-- Deciding authority: registered `IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c`, `IllinoisGRMHD_convert_HydroBase_diagnostics` leakage-inactive legacy parameter lookup
-- Corroboration: registered `IllinoisGRMHD/schedule.ccl`, `IllinoisGRMHD_convert_HydroBase_diagnostics` compatibility analysis call site and `convert_IllinoisGRMHD_to_HydroBase` compatibility initial call site
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=missing parameter and nonpositive cadence checks inspected-not-run; options=leakage-active bypass and leakage-inactive legacy-thorn branch; date=10-02-2026`
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/backward_compatible_data.c#symbol=IllinoisGRMHD_backward_compatible_data`, `c:IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c#symbol=IllinoisGRMHD_convert_HydroBase_diagnostics`
 
 Neither `configuration.ccl` nor current source list establishes availability
 of old thorns. Schedule gate only describes behavior if active.
+
+The legacy data-copy routine has separate post-initial and post-RHS declarations inside
+the active-thorn gate.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_backward_compatible_data?context=CCTK_PostInitial`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_backward_compatible_data?context=MoL_PostRHS`
 
 ### Sunset statement versus release support
 
@@ -142,37 +112,24 @@ scheduling; they do not prove what any released toolkit includes, supports,
 or will remove. `CONTR-0001` remains stale documentation conflict until a
 maintainer/release decision and source/documentation reconciliation resolves
 it.
+Evidence (descriptive behavior): `doc:IllinoisGRMHD/doc/documentation.tex#section=Updating Old Parfiles`, `build:IllinoisGRMHD/src/make.code.defn#field=SRCS`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_backward_compatible_initialize`
 
-Claim evidence:
-- Claim: The retained compatibility initializer checks allocation and EOS status before use; import compatibility does not alter canonical B output.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/src/backward_compatible_initialize.c, IllinoisGRMHD_backward_compatible_initialize`
-- Corroboration: registered `IllinoisGRMHD/schedule.ccl, affected declarations`
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=local source and declaration inspection; date=10-02-2026`
+Claim status: stale; contradiction: CONTR-0001.
+[Sunset disagreement](../contradictions.md#contr-0001)
 
 ## Sources
 
-- [`IllinoisGRMHD/doc/documentation.tex`](../../IllinoisGRMHD/doc/documentation.tex) —
-  `Updating Old Parfiles` mappings, magnetic migration, and sunset statement.
-- [`IllinoisGRMHD/interface.ccl`](../../IllinoisGRMHD/interface.ccl) —
-  `backward compatibility` deprecated variable groups.
-- [`IllinoisGRMHD/param.ccl`](../../IllinoisGRMHD/param.ccl) — deprecated
-  parameter block and accepted verbose options.
-- [`IllinoisGRMHD/schedule.ccl`](../../IllinoisGRMHD/schedule.ccl) —
-  `Backward compatibility scheduling` active-thorn gate and schedule sites.
-- [`IllinoisGRMHD/src/make.code.defn`](../../IllinoisGRMHD/src/make.code.defn) —
-  current `SRCS` inclusion.
-- [`IllinoisGRMHD/src/backward_compatible_initialize.c`](../../IllinoisGRMHD/src/backward_compatible_initialize.c) —
-  `IllinoisGRMHD_backward_compatible_initialize`.
-- [`IllinoisGRMHD/src/backward_compatible_data.c`](../../IllinoisGRMHD/src/backward_compatible_data.c) —
-  `IllinoisGRMHD_backward_compatible_data`.
-- [`IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c`](../../IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c) —
-  retained old-thorn cadence lookup.
+- [documentation.tex](../../IllinoisGRMHD/doc/documentation.tex)
+- [interface.ccl](../../IllinoisGRMHD/interface.ccl)
+- [param.ccl](../../IllinoisGRMHD/param.ccl)
+- [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
+- [backward_compatible_data.c](../../IllinoisGRMHD/src/backward_compatible_data.c)
+- [backward_compatible_initialize.c](../../IllinoisGRMHD/src/backward_compatible_initialize.c)
+- [convert_IllinoisGRMHD_to_HydroBase.c](../../IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c)
+- [make.code.defn](../../IllinoisGRMHD/src/make.code.defn)
 
 ## See Also
 
-- Parent: [Integration](index.md)
-- Contrasts with: [Parameters and Runtime Controls](parameters-and-runtime-controls.md)
-- Depends on: [Cactus Surface and Build](../architecture/cactus-surface-and-build.md)
+- See also: [Parameters and Runtime Controls](parameters-and-runtime-controls.md)
+- See also: [Cactus Surface and Build](../architecture/cactus-surface-and-build.md)
 - See also: [HydroBase, GRHayLib, and Tmunu](hydrobase-grhaylib-and-tmunu.md)

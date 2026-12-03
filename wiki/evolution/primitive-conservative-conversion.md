@@ -1,6 +1,6 @@
 # Primitive-Conservative Conversion
 
-> Status: confirmed · Last reconciled: 10-02-2026
+> IllinoisGRMHD conservative and primitive dataflow · Status: confirmed
 > Up: [Evolution](index.md)
 
 ## Summary
@@ -11,15 +11,6 @@ conservatives, then write any corrected primitives and family conservatives.
 After Con2Prim, every family performs a separate full-grid conservative
 recomputation; failure recovery and boundary-fill repair have different
 owners.
-
-Claim evidence:
-
-- Claim: All four local families use the stated Prim2Con stages and a separate post-Con2Prim conservative recomputation loop; external GRHayL internals are not claimed.
-- Role: descriptive behavior
-- Deciding authority: registered aggregates `illinoisgrmhd-hybrid`, `illinoisgrmhd-hybrid-entropy`, `illinoisgrmhd-tabulated`, and `illinoisgrmhd-tabulated-entropy`; four `*_prims_to_conservs` functions and post-recovery loops
-- Corroboration: registered `IllinoisGRMHD/schedule.ccl`, `IllinoisGRMHD_prims_to_conservs` and `IllinoisGRMHD_conservs_to_prims` groups
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=not-run; options=Hybrid,HybridEntropy,Tabulated,TabulatedEntropy; date=07-17-2026`
 
 ## Detail
 
@@ -48,6 +39,13 @@ The initial declared schedule places this group after A-to-B reconstruction,
 then immediately schedules Con2Prim. This page does not own HydroBase ingress
 or magnetic rescaling.
 
+| Family | Prim2Con body |
+| --- | --- |
+| Hybrid | Primitive input and conservative publication (Ev: `c:IllinoisGRMHD/src/Hybrid/prims_to_conservs.c#symbol=IllinoisGRMHD_hybrid_prims_to_conservs`) |
+| HybridEntropy | Primitive input and conservative publication (Ev: `c:IllinoisGRMHD/src/HybridEntropy/prims_to_conservs.c#symbol=IllinoisGRMHD_hybrid_entropy_prims_to_conservs`) |
+| Tabulated | Primitive input and conservative publication (Ev: `c:IllinoisGRMHD/src/Tabulated/prims_to_conservs.c#symbol=IllinoisGRMHD_tabulated_prims_to_conservs`) |
+| TabulatedEntropy | Primitive input and conservative publication (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/prims_to_conservs.c#symbol=IllinoisGRMHD_tabulated_entropy_prims_to_conservs`) |
+
 ### Ordinary successful Con2Prim handoff
 
 On the ordinary positive-density path, family Con2Prim code undensitizes the
@@ -70,6 +68,13 @@ the recovery loop must remain deterministic and free of a race with
 conservative rewrites. This is a source-stated implementation purpose, not a
 general thread-safety guarantee.
 
+| Family | Con2Prim body |
+| --- | --- |
+| Hybrid | Recomputed conservative state (Ev: `c:IllinoisGRMHD/src/Hybrid/conservs_to_prims.c#symbol=IllinoisGRMHD_hybrid_conservs_to_prims`) |
+| HybridEntropy | Recomputed conservative state (Ev: `c:IllinoisGRMHD/src/HybridEntropy/conservs_to_prims.c#symbol=IllinoisGRMHD_hybrid_entropy_conservs_to_prims`) |
+| Tabulated | Recomputed conservative state (Ev: `c:IllinoisGRMHD/src/Tabulated/conservs_to_prims.c#symbol=IllinoisGRMHD_tabulated_conservs_to_prims`) |
+| TabulatedEntropy | Recomputed conservative state (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/conservs_to_prims.c#symbol=IllinoisGRMHD_tabulated_entropy_conservs_to_prims`) |
+
 ### Ownership boundaries
 
 - Recovery retries, atmosphere reset, repair encoding, and counters belong to
@@ -80,6 +85,9 @@ general thread-safety guarantee.
 - `ghl_*` calls above describe only inputs, outputs, and error handling visible
   at IllinoisGRMHD call sites.
 
+Schedule groups keep initial Prim2Con distinct from the subsequent recovery phase.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_prims_to_conservs`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_conservs_to_prims?context=IllinoisGRMHD_Con2Prim`
+
 ### Defined carriers and entropy publication
 
 All local primitive/conservative structs start with zero inactive placeholders.
@@ -87,37 +95,23 @@ HybridEntropy Prim2Con derives its recovery proxy from rho/pressure, stores it
 in thorn-owned `hybrid_entropy`, and writes NaN to HydroBase entropy because
 physical entropy normalization/units are unavailable. Subsequent recovery and
 boundary publication follow the same separation. Tabulated entropy selection
-is rejected at startup; its compiled conversion kernel is not a supported run.
-
-Claim evidence:
-- Claim: The HybridEntropy proxy is thorn-owned and physical HydroBase entropy is explicitly unavailable; generic helper inputs include deterministic inactive fields.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/src/HybridEntropy/prims_to_conservs.c, IllinoisGRMHD_hybrid_entropy_prims_to_conservs`
-- Corroboration: registered `IllinoisGRMHD/schedule.ccl, affected declarations`
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=local source and declaration inspection; date=10-02-2026`
+is [rejected at startup](state-and-eos-modes.md#supported-entropy-boundary-and-simple-thermodynamics).
+Impact (illinoisgrmhd-common-runtime): Recheck the precision and EOS support guards against the carriers and the published entropy representation.
 
 ## Sources
 
-- `IllinoisGRMHD/src/Hybrid/prims_to_conservs.c` —
-  `IllinoisGRMHD_hybrid_prims_to_conservs`.
-- `IllinoisGRMHD/src/HybridEntropy/prims_to_conservs.c` —
-  `IllinoisGRMHD_hybrid_entropy_prims_to_conservs`.
-- `IllinoisGRMHD/src/Tabulated/prims_to_conservs.c` —
-  `IllinoisGRMHD_tabulated_prims_to_conservs`.
-- `IllinoisGRMHD/src/TabulatedEntropy/prims_to_conservs.c` —
-  `IllinoisGRMHD_tabulated_entropy_prims_to_conservs`.
-- `IllinoisGRMHD/src/Hybrid/conservs_to_prims.c`,
-  `IllinoisGRMHD/src/HybridEntropy/conservs_to_prims.c`,
-  `IllinoisGRMHD/src/Tabulated/conservs_to_prims.c`, and
-  `IllinoisGRMHD/src/TabulatedEntropy/conservs_to_prims.c` — post-recovery
-  primitive writes and separate `ghl_compute_conservs` loops.
-- `IllinoisGRMHD/schedule.ccl` — groups `IllinoisGRMHD_Prim2Con2Prim`,
-  `IllinoisGRMHD_prims_to_conservs`, and `IllinoisGRMHD_conservs_to_prims`.
+- [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
+- [src/Hybrid/conservs_to_prims.c](../../IllinoisGRMHD/src/Hybrid/conservs_to_prims.c)
+- [src/Hybrid/prims_to_conservs.c](../../IllinoisGRMHD/src/Hybrid/prims_to_conservs.c)
+- [src/HybridEntropy/conservs_to_prims.c](../../IllinoisGRMHD/src/HybridEntropy/conservs_to_prims.c)
+- [src/HybridEntropy/prims_to_conservs.c](../../IllinoisGRMHD/src/HybridEntropy/prims_to_conservs.c)
+- [src/Tabulated/conservs_to_prims.c](../../IllinoisGRMHD/src/Tabulated/conservs_to_prims.c)
+- [src/Tabulated/prims_to_conservs.c](../../IllinoisGRMHD/src/Tabulated/prims_to_conservs.c)
+- [src/TabulatedEntropy/conservs_to_prims.c](../../IllinoisGRMHD/src/TabulatedEntropy/conservs_to_prims.c)
+- [src/TabulatedEntropy/prims_to_conservs.c](../../IllinoisGRMHD/src/TabulatedEntropy/prims_to_conservs.c)
 
 ## See Also
 
-- Parent: [Evolution](index.md)
-- Depends on: [State and EOS Modes](state-and-eos-modes.md)
+- See also: [State and EOS Modes](state-and-eos-modes.md)
 - See also: [Con2Prim Recovery and Diagnostics](con2prim-recovery-and-diagnostics.md)
 - See also: [HydroBase, GRHayLib, and Tmunu](../integration/hydrobase-grhaylib-and-tmunu.md)

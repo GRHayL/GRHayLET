@@ -1,6 +1,6 @@
 # Con2Prim Recovery and Diagnostics
 
-> Status: confirmed · Last reconciled: 10-02-2026
+> IllinoisGRMHD local recovery and diagnostic writeback · Status: confirmed
 > Up: [Evolution](index.md)
 
 ## Summary
@@ -10,20 +10,12 @@ neighbor mean, then a supported terminal fallback. Hybrid EOS permits Font1D;
 Simple and tabulated EOS reset to atmosphere after exhausted supported retries.
 Terminal resets add 100 to the local diagnostic before its final publication.
 
-Claim evidence:
-- Claim: The four local recovery bodies preserve constant neighbor means and directly copy the full-neighbor candidate at weight four, supply current-state seeds when automatic guessing is disabled, and retain the terminal-reset marker; this does not establish external solver success.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/src/*/conservs_to_prims.c, recovery ladders and failure_checker writes`
-- Corroboration: registered `IllinoisGRMHD/schedule.ccl, affected declarations`
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=local source and declaration inspection; date=10-02-2026`
-
 ## Detail
 
 ### Recovery ladder shared by all families
 
 Every primitive/conservative carrier starts with deterministic zero placeholders.
-When `calc_primitive_guess` is disabled in GRHayL's parameter object, callers load
+When `calc_prim_guess` is disabled in GRHayL's parameter object, callers load
 current rho, pressure, epsilon, velocities, and active family fields, enforce
 primitive limits, and reconstruct `u0`. They do not rely on the noncheckpointed
 `u0` grid value after restart. B is always read from the centered grid fields;
@@ -51,6 +43,13 @@ its runtime selection. Hybrid entropy supports only one cold segment with equal
 cold/thermal Gamma; the proxy is `hybrid_entropy`, and physical HydroBase entropy
 is marked unavailable. See [State and EOS Modes](state-and-eos-modes.md).
 
+| Family | Recovery body |
+| --- | --- |
+| Hybrid | Local recovery (Ev: `c:IllinoisGRMHD/src/Hybrid/conservs_to_prims.c#symbol=IllinoisGRMHD_hybrid_conservs_to_prims`) |
+| HybridEntropy | Local recovery (Ev: `c:IllinoisGRMHD/src/HybridEntropy/conservs_to_prims.c#symbol=IllinoisGRMHD_hybrid_entropy_conservs_to_prims`) |
+| Tabulated | Local recovery (Ev: `c:IllinoisGRMHD/src/Tabulated/conservs_to_prims.c#symbol=IllinoisGRMHD_tabulated_conservs_to_prims`) |
+| TabulatedEntropy | Local recovery (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/conservs_to_prims.c#symbol=IllinoisGRMHD_tabulated_entropy_conservs_to_prims`) |
+
 ### Counters and repair encoding
 
 Each call counts every point satisfying `sqrt_detgamma > psi6threshold` in the
@@ -67,30 +66,39 @@ it does not claim independent apparent-horizon detection.
 | ten-thousands | tau reset | `10000 * diagnostics.tau_fix` |
 | hundred-thousands | momentum reset | `100000 * diagnostics.Stilde_fix` |
 
+When any family changes, check the terminal `local_failure_checker += 100`,
+the final assignment to `failure_checker`, and the decoder's `100` entry
+together in all four [recovery bodies](#recovery-ladder-shared-by-all-families).
+That entry identifies exhaustion of the supported methods and an atmosphere
+reset.
+
 `failure_checker` is overwritten at every RK substep. Verbose reductions also
 report all three backup flags, averaging/Font attempts, inversion iterations,
 and differences between original and recomputed conservatives. These local
 counters do not establish behavior inside the external solvers.
 
+The diagnostic group warns that each Runge–Kutta substep can overwrite the recorded
+value. The schedule declares recovery and `verbose` controls diagnostic reporting.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#group=failure_checker`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_conservs_to_prims?context=IllinoisGRMHD_Con2Prim`, `ccl:IllinoisGRMHD/param.ccl#parameter=verbose`
+
+### Shared recovery inputs
+
+The [Simple EOS callback guard](state-and-eos-modes.md#supported-entropy-boundary-and-simple-thermodynamics)
+bounds recovery method selection before the family kernel. Check declarations
+and family callers together when the common helper or supported methods change.
+Impact (illinoisgrmhd-common-runtime): Recheck the Simple-EOS method guard and callback installation against every affected recovery path.
+
 ## Sources
 
-- `IllinoisGRMHD/src/Hybrid/conservs_to_prims.c` —
-  `IllinoisGRMHD_hybrid_conservs_to_prims`, including Font1D and final write.
-- `IllinoisGRMHD/src/HybridEntropy/conservs_to_prims.c` —
-  `IllinoisGRMHD_hybrid_entropy_conservs_to_prims`, including entropy retry and
-  diagnostics.
-- `IllinoisGRMHD/src/Tabulated/conservs_to_prims.c` —
-  `IllinoisGRMHD_tabulated_conservs_to_prims`, direct terminal atmosphere path.
-- `IllinoisGRMHD/src/TabulatedEntropy/conservs_to_prims.c` —
-  `IllinoisGRMHD_tabulated_entropy_conservs_to_prims`, combined extras and
-  direct terminal atmosphere path.
-- `IllinoisGRMHD/interface.ccl` — group `failure_checker` and RK-substep
-  overwrite warning.
-- `IllinoisGRMHD/param.ccl` — parameter `verbose`.
-- `IllinoisGRMHD/schedule.ccl` — group `IllinoisGRMHD_conservs_to_prims`.
+- [interface.ccl](../../IllinoisGRMHD/interface.ccl)
+- [param.ccl](../../IllinoisGRMHD/param.ccl)
+- [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
+- [src/Hybrid/conservs_to_prims.c](../../IllinoisGRMHD/src/Hybrid/conservs_to_prims.c)
+- [src/HybridEntropy/conservs_to_prims.c](../../IllinoisGRMHD/src/HybridEntropy/conservs_to_prims.c)
+- [src/Tabulated/conservs_to_prims.c](../../IllinoisGRMHD/src/Tabulated/conservs_to_prims.c)
+- [src/TabulatedEntropy/conservs_to_prims.c](../../IllinoisGRMHD/src/TabulatedEntropy/conservs_to_prims.c)
 
 ## See Also
 
-- Parent: [Evolution](index.md)
-- Depends on: [Primitive-Conservative Conversion](primitive-conservative-conversion.md)
+- See also: [Primitive-Conservative Conversion](primitive-conservative-conversion.md)
 - See also: [Matter Boundaries and Perturbations](matter-boundaries-and-perturbations.md)

@@ -1,6 +1,6 @@
 # HydroBase, GRHayLib, and Tmunu Boundary
 
-> Status: confirmed · Last reconciled: 10-02-2026
+> IllinoisGRMHD local interface dataflow · Status: confirmed
 > Up: [Integration](index.md)
 
 ## Summary
@@ -12,29 +12,17 @@ stress-energy components to TmunuBase. This page describes only that visible
 boundary; it does not infer GRHayL, HydroBase, TmunuBase, or NRPyLeakageET
 internals.
 
-Claim evidence:
-
-- Claim: Local ingress/egress converts velocity and magnetic representations;
-  optional local Tmunu routine adds returned components to inherited storage,
-  without establishing external-library internals or observed execution.
-- Role: public/scientific contract
-- Deciding authority: `IllinoisGRMHD/src/convert_HydroBase_to_IllinoisGRMHD.c::convert_HydroBase_to_IllinoisGRMHD`,
-  `IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c::convert_IllinoisGRMHD_to_HydroBase`,
-  and `IllinoisGRMHD/src/compute_Tmunu.c::IllinoisGRMHD_compute_Tmunu`
-- Corroboration: `IllinoisGRMHD/schedule.ccl` conversion and `AddToTmunu` schedule blocks
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-applicable; precision=not-run; GPU=not-run; restart=not-run; distributed=not-run; error_path=not-run; options=static source inspection; date=07-17-2026`
-
 ## Detail
 
 ### Declared dependency boundary
 
-- `configuration.ccl` requires HDF5 and GRHayL.
-- `interface.ccl` inherits `ADMBase`, `Tmunubase`, `HydroBase`, and
-  `GRHayLib`, and consumes `GRHayLib.h`.
-- Calls named `ghl_*` below are opaque external calls at this scope. Local
-  argument preparation and result writes are visible; library algorithms and
-  guarantees are not.
+`configuration.ccl` requires HDF5 and GRHayL. `interface.ccl` inherits
+`ADMBase`, `Tmunubase`, `HydroBase`, and `GRHayLib`, and consumes `GRHayLib.h`.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/configuration.ccl#requirement=HDF5 GRHayL`, `ccl:IllinoisGRMHD/interface.ccl#inherits=ADMBase, Tmunubase, HydroBase, GRHayLib`, `ccl:IllinoisGRMHD/interface.ccl#uses-include=GRHayLib.h`
+
+Calls named `ghl_*` below are opaque external calls at this scope. Local
+argument preparation and result writes are visible; library algorithms and
+guarantees are not.
 
 ### HydroBase ingress
 
@@ -57,10 +45,20 @@ conversion routine: `interface.ccl` supplies semantic declaration
 `phitilde = sqrt(gamma) Phi`, while ingress assumes `Aphi` already represents
 quantity to copy. Centered and staggered B are built later from A by
 `IllinoisGRMHD_compute_B_and_Bstagger_from_A`.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/convert_HydroBase_to_IllinoisGRMHD.c#symbol=convert_HydroBase_to_IllinoisGRMHD`, `ccl:IllinoisGRMHD/param.ccl#parameter=rescale_magnetics`
 
-HydroBase density, pressure, internal energy, tabulated entropy, electron fraction, and
-temperature are used directly by scheduled evolution variants; this ingress
-routine does not duplicate them.
+This ingress routine does not duplicate HydroBase density, pressure, internal
+energy, entropy, electron fraction, or temperature.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/convert_HydroBase_to_IllinoisGRMHD.c#symbol=convert_HydroBase_to_IllinoisGRMHD`
+
+Applicable evolution routines and [Tmunu handoff](#tmunu-handoff) operate on
+those HydroBase fields directly: the
+[Prim2Con kernels](../evolution/primitive-conservative-conversion.md#prim2con-kernel)
+read density, pressure, and tabulated `Y_e` and temperature while writing
+updated primitives including `eps`; `eps` is read by Tmunu and non-guess
+recovery paths; HybridEntropy keeps its proxy out of HydroBase entropy as
+detailed under [Hybrid entropy boundary](#hybrid-entropy-boundary); and
+compiled tabulated-entropy evolution is rejected at startup.
 
 ### HydroBase egress and cadence
 
@@ -73,26 +71,22 @@ vel_HydroBase^i = (v_Illinois^i + shift^i) / lapse
 It computes `w_lorentz` from ADM metric and converted velocity and copies
 canonical normalized centered B to `HydroBase::Bvec`. The import compatibility
 switch does not multiply exported B by `sqrt(4*pi)`.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c#symbol=convert_IllinoisGRMHD_to_HydroBase`
 
-The mandatory converter performs no cadence arithmetic. Leakage RHS and legacy
-initialization call it directly. `IllinoisGRMHD_convert_HydroBase_diagnostics`
-handles analysis cadence, including the retained old-thorn parameter lookup,
-and guards nonpositive cadence and an unreadable old-thorn parameter before
-modulo. With `NRPyLeakageET` active it bypasses cadence and converts at every
-analysis call. Modern initial conversion remains conditional on a positive
-local cadence or active leakage. Modern guarded occurrences are excluded when
-the legacy initializer owns the corresponding call, avoiding duplicate
-scheduling.
+### Declared egress placements
 
-- initial conversion after `IllinoisGRMHD_conservs_to_prims`, present when
-  local `Convert_to_HydroBase_every` is positive or leakage is active;
-- `CCTK_ANALYSIS` through the diagnostic wrapper, with declared ordering before
-  leakage luminosities and the named diagnostics, present under the same
-  condition;
-- after flux RHS evaluation when thorn `NRPyLeakageET` is active;
-- two sites inside retained `ID_converter_ILGRMHD` compatibility gate: initial
-  conversion calls the mandatory converter and analysis calls the wrapper,
-  ordered before leakage luminosities.
+The schedule declares direct initial conversion after
+`IllinoisGRMHD_conservs_to_prims`. The modern placement requires a positive
+local `Convert_to_HydroBase_every` or active `NRPyLeakageET`, and it excludes
+active `ID_converter_ILGRMHD`. The separate compatibility placement is inside
+the `ID_converter_ILGRMHD` gate and requires no cadence condition.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=convert_IllinoisGRMHD_to_HydroBase?occurrence=1`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=convert_IllinoisGRMHD_to_HydroBase?occurrence=3`
+
+Active `NRPyLeakageET` also schedules direct conversion in
+`IllinoisGRMHD_RHS` after flux evaluation. Direct conversions write whenever
+called. See the [analysis placements and cadence](#diagnostic-consumers-and-legacy-cadence)
+for the wrapper.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=convert_IllinoisGRMHD_to_HydroBase?context=IllinoisGRMHD_RHS`
 
 Every converter occurrence declares metric, lapse, shift, velocity, and B reads
 and velocity, Lorentz-factor, and Bvec writes. Tmunu's additive destination arrays
@@ -100,55 +94,45 @@ are also declared as reads at its own occurrence. These declarations do not
 prove communication/validity behavior in any driver. Coupled stage freshness
 and leakage internals remain unverified here.
 
-Claim evidence:
-- Claim: Mandatory and diagnostic conversion are separate, canonical B export is independent of legacy import, and schedule access includes actual fields.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c, both entry points`
-- Corroboration: registered `IllinoisGRMHD/schedule.ccl, affected declarations`
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=local source and declaration inspection; date=10-02-2026`
+### Diagnostic consumers and legacy cadence
 
-Claim evidence:
-- Claim: With leakage active, the diagnostic wrapper bypasses local and legacy diagnostic cadence; otherwise it guards an unreadable legacy parameter and nonpositive cadence before integer remainder. This closes the inspected modulo-zero path without establishing coupled execution or stage freshness.
-- Role: descriptive behavior
-- Deciding authority: `IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c::IllinoisGRMHD_convert_HydroBase_diagnostics`, leakage-active bypass and guarded cadence branch
-- Corroboration: `IllinoisGRMHD/param.ccl::Convert_to_HydroBase_every` default zero and `IllinoisGRMHD/schedule.ccl::NRPyLeakageET` RHS/analysis call sites
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=nonpositive cadence guard inspected-not-run; options=leakage-active bypass and leakage-inactive local/legacy cadence; date=10-02-2026`
+IllinoisGRMHD declares two `CCTK_WRAGH` routines.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_check_eos_support`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_backward_compatible_initialize`
 
+Neither routine body checks for smallbPoynET.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/check_eos_support.c#symbol=IllinoisGRMHD_check_eos_support`, `c:IllinoisGRMHD/src/backward_compatible_initialize.c#symbol=IllinoisGRMHD_backward_compatible_initialize`
 
-IllinoisGRMHD installs no startup check that rejects smallbPoynET and cannot
-identify a consumer's revision. A consumer reads the exported `Bvec` as
+The ThornGuide states that IllinoisGRMHD cannot detect the installed
+smallbPoynET revision and rejects none. A consumer reads the exported `Bvec` as
 the canonical normalized field and must not divide it by `sqrt(4*pi)` again.
 The ThornGuide documents that the updated smallbPoynET diagnostic follows this
 convention, that earlier smallbPoynET revisions do not, and that a diagnostic
 reads the exported fields only at its own cadence, so the governing
 `Convert_to_HydroBase_every` should be a positive divisor of that cadence.
+Evidence (normative rule): `doc:IllinoisGRMHD/doc/documentation.tex#section=Updating Old Parfiles`
 
-Locally, the default `Convert_to_HydroBase_every=0` disables the diagnostic
-export, so IllinoisGRMHD does not refresh `Bvec` for a diagnostic consumer; the
-mandatory leakage and compatibility conversions write only on their own
-schedules. A positive value exports on divisible iterations. When the legacy
-`Convert_to_HydroBase` thorn is active, the scheduled diagnostic wrapper applies
-that thorn's `Convert_to_HydroBase::Convert_to_HydroBase_every` instead, with the
-same zero guard and modulo test; unless `ID_converter_ILGRMHD` is active, the
-wrapper is scheduled only if `IllinoisGRMHD::Convert_to_HydroBase_every` is also
-nonzero. Consumer behavior and coupled schedule execution are not established by
-this tree.
+The modern `CCTK_ANALYSIS` placement requires positive
+`IllinoisGRMHD::Convert_to_HydroBase_every` or active `NRPyLeakageET`, and it
+excludes active `ID_converter_ILGRMHD`. The compatibility gate declares the
+same wrapper without a local cadence condition. Both declarations order it
+before leakage luminosities and the other named diagnostic consumers.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_convert_HydroBase_diagnostics?occurrence=1`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_convert_HydroBase_diagnostics?occurrence=2`
 
-Claim evidence:
-- Claim: The local exporter writes `Bvec` with a unit factor independently of import normalization and export cadence. The default `Convert_to_HydroBase_every=0` disables the diagnostic export, so IllinoisGRMHD does not refresh `Bvec` for a diagnostic consumer; a positive value exports on divisible iterations; and, when the legacy `Convert_to_HydroBase` thorn is active, the scheduled diagnostic wrapper uses that thorn's `Convert_to_HydroBase::Convert_to_HydroBase_every` instead, being scheduled without `ID_converter_ILGRMHD` only if the IllinoisGRMHD parameter is also nonzero. No local startup check rejects smallbPoynET or identifies a consumer's revision. Documented intent, not locally verified consumer behavior: the updated smallbPoynET consumes this convention, and a diagnostic reads exported fields only at its own cadence, so the governing `Convert_to_HydroBase_every` should be a positive divisor of that cadence.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c`, `convert_IllinoisGRMHD_to_HydroBase` (`mag_factor` and `Bvec` writes) and `IllinoisGRMHD_convert_HydroBase_diagnostics` (zero guard, modulo test, and legacy parameter lookup) for the local facts; registered `IllinoisGRMHD/doc/documentation.tex`, `Updating Old Parfiles` magnetic migration paragraph and the export-cadence paragraph that follows it, for the documented consumer convention and cadence guidance
-- Corroboration: registered `IllinoisGRMHD/param.ccl`, `Convert_to_HydroBase_every` (range `0:*`, default `0`); registered `IllinoisGRMHD/schedule.ccl`, `CCTK_WRAGH` and `CCTK_ANALYSIS` occurrences, which declare no smallbPoynET check and gate the modern `CCTK_ANALYSIS` diagnostic export on nonzero `Convert_to_HydroBase_every`; the documented consumer convention and cadence guidance have no local corroboration because the consumer is external
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=not-applicable; options=local source and documentation inspection; date=10-04-2026`
+With leakage active, every wrapper call refreshes the exported fields,
+including `Bvec`, regardless of either cadence. Otherwise the wrapper uses
+the local cadence, default `0`, or reads the old thorn's
+`Convert_to_HydroBase::Convert_to_HydroBase_every` if it is active and reports
+an error if that lookup fails. The selected cadence must be positive and
+divide `cctk_iteration` for the wrapper to export. Configured execution and
+consumer behavior require separate evidence.
+Evidence (descriptive behavior): `ccl:IllinoisGRMHD/param.ccl#parameter=Convert_to_HydroBase_every`, `c:IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c#symbol=IllinoisGRMHD_convert_HydroBase_diagnostics`
 
 ### Tmunu handoff
 
 When `update_Tmunu=yes`, schedule places `IllinoisGRMHD_compute_Tmunu` in
 `AddToTmunu`. `IllinoisGRMHD_RegisterVars` also registers TmunuBase scalar,
 vector, and tensor groups as constrained MoL groups under same condition.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_compute_Tmunu`, `c:IllinoisGRMHD/src/MoL_registration.c#symbol=IllinoisGRMHD_RegisterVars`
 
 For every local grid point, routine:
 
@@ -162,47 +146,44 @@ For every local grid point, routine:
 
 This establishes additive local writes, not stress-energy initialization,
 external tensor conventions, or runtime execution.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/compute_Tmunu.c#symbol=IllinoisGRMHD_compute_Tmunu`
 
 ### Hybrid entropy boundary
 
-Hybrid/Simple recovery uses `IllinoisGRMHD::hybrid_entropy`, not physical
-specific entropy. Its publication sites set HydroBase entropy to NaN to mark
-that diagnostic unavailable; tabulated entropy evolution is rejected at startup.
+HybridEntropy Prim2Con stores the Hybrid/Simple proxy in
+`IllinoisGRMHD::hybrid_entropy` and sets HydroBase entropy to NaN.
+Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/HybridEntropy/prims_to_conservs.c#symbol=IllinoisGRMHD_hybrid_entropy_prims_to_conservs`
 
-Claim evidence:
-- Claim: Hybrid/Simple proxy values are kept out of the physical HydroBase entropy field.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/src/HybridEntropy/prims_to_conservs.c, primitive publication`
-- Corroboration: registered `IllinoisGRMHD/schedule.ccl, affected declarations`
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=local source and declaration inspection; date=10-02-2026`
+Recovery and boundary publication keep the
+[same separation](../evolution/primitive-conservative-conversion.md#defined-carriers-and-entropy-publication),
+and tabulated entropy evolution is
+[rejected at startup](../evolution/state-and-eos-modes.md#supported-entropy-boundary-and-simple-thermodynamics).
+
+### Configuration boundary
+
+The [Balsara configuration matrix](../validation/balsara-and-tov-cases.md#shared-balsara-shape)
+records explicit magnetic rescaling and stress-energy settings. Their
+assignments describe selected inputs. Recheck the local ingress and Tmunu
+guards when examples change those settings.
+Impact (illinoisgrmhd-example-parfiles): Reconcile Balsara import normalization and TOV stress-energy settings with their converter and contribution guards.
 
 ## Sources
 
-- [`IllinoisGRMHD/configuration.ccl`](../../IllinoisGRMHD/configuration.ccl) —
-  `requires HDF5 GRHayL`.
-- [`IllinoisGRMHD/interface.ccl`](../../IllinoisGRMHD/interface.ccl) —
-  `inherits`, `grmhd_velocities`, `phitilde`, and external include declarations.
-- [`IllinoisGRMHD/src/convert_HydroBase_to_IllinoisGRMHD.c`](../../IllinoisGRMHD/src/convert_HydroBase_to_IllinoisGRMHD.c) —
-  `convert_HydroBase_to_IllinoisGRMHD`.
-- [`IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c`](../../IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c) —
-  `convert_IllinoisGRMHD_to_HydroBase`.
-- [`IllinoisGRMHD/src/compute_Tmunu.c`](../../IllinoisGRMHD/src/compute_Tmunu.c) —
-  `IllinoisGRMHD_compute_Tmunu`.
-- [`IllinoisGRMHD/src/MoL_registration.c`](../../IllinoisGRMHD/src/MoL_registration.c) —
-  `IllinoisGRMHD_RegisterVars` Tmunu condition.
-- [`IllinoisGRMHD/schedule.ccl`](../../IllinoisGRMHD/schedule.ccl) —
-  `IllinoisGRMHD_Prim2Con2Prim`, `IllinoisGRMHD_RHS`, `CCTK_ANALYSIS`,
-  `AddToTmunu`, and compatibility schedule blocks.
-- [`IllinoisGRMHD/param.ccl`](../../IllinoisGRMHD/param.ccl) — cadence,
-  rescaling, and Tmunu controls.
-- [`IllinoisGRMHD/doc/documentation.tex`](../../IllinoisGRMHD/doc/documentation.tex) —
-  `Parameters` cadence guidance and `Updating Old Parfiles` magnetic migration
-  and export-cadence paragraphs.
+- [configuration.ccl](../../IllinoisGRMHD/configuration.ccl)
+- [documentation.tex](../../IllinoisGRMHD/doc/documentation.tex)
+- [interface.ccl](../../IllinoisGRMHD/interface.ccl)
+- [param.ccl](../../IllinoisGRMHD/param.ccl)
+- [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
+- [prims_to_conservs.c](../../IllinoisGRMHD/src/HybridEntropy/prims_to_conservs.c)
+- [MoL_registration.c](../../IllinoisGRMHD/src/MoL_registration.c)
+- [backward_compatible_initialize.c](../../IllinoisGRMHD/src/backward_compatible_initialize.c)
+- [check_eos_support.c](../../IllinoisGRMHD/src/check_eos_support.c)
+- [compute_Tmunu.c](../../IllinoisGRMHD/src/compute_Tmunu.c)
+- [convert_HydroBase_to_IllinoisGRMHD.c](../../IllinoisGRMHD/src/convert_HydroBase_to_IllinoisGRMHD.c)
+- [convert_IllinoisGRMHD_to_HydroBase.c](../../IllinoisGRMHD/src/convert_IllinoisGRMHD_to_HydroBase.c)
 
 ## See Also
 
-- Parent: [Integration](index.md)
-- Depends on: [Parameters and Runtime Controls](parameters-and-runtime-controls.md)
-- Implements: [Schedule Lifecycle](../architecture/schedule-lifecycle.md)
+- See also: [Parameters and Runtime Controls](parameters-and-runtime-controls.md)
+- See also: [Schedule Lifecycle](../architecture/schedule-lifecycle.md)
 - See also: [Staggered State and Magnetic Reconstruction](../magnetics/staggered-state-and-magnetic-reconstruction.md)

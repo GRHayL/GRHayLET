@@ -1,6 +1,6 @@
 # Staggered State and Magnetic Reconstruction
 
-> Status: confirmed · Last reconciled: 07-17-2026
+> IllinoisGRMHD A/B placement and reconstruction · Status: confirmed
 > Up: [Magnetics](index.md)
 
 ## Summary
@@ -9,15 +9,6 @@ IllinoisGRMHD evolves semi-staggered `Ax/Ay/Az` and fully staggered
 `phitilde`, derives densitized face-centered B from a discrete curl, then
 averages and undensitizes it into vertex-centered B. This reconstruction is
 declared during initial conversion and before each recurring Con2Prim.
-
-Claim evidence:
-
-- Claim: Local declarations and curl code establish field placement plus densitized-staggered to undensitized-centered reconstruction; README divergence/AMR language remains attributed intent, not a tested guarantee.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/interface.ccl` magnetic groups and `IllinoisGRMHD/src/compute_B_and_Bstagger_from_A.c` named function
-- Corroboration: registered `IllinoisGRMHD/schedule.ccl` initial/recurring blocks and `IllinoisGRMHD/README` design statement
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-run; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=not-run; options=Symmetry none inspected; date=07-17-2026`
 
 ## Detail
 
@@ -37,10 +28,13 @@ and `phitilde` requires fully staggered prolongation/restriction. It gives B
 staggered fields as densitized and B centered fields as ordinary vertex
 components. These declarations do not prove a particular Driver's support.
 
-The README states repository design intent: evolving staggered vector
-potential instead of B directly is intended to keep B divergenceless,
-including across AMR boundaries. Initial static inspection neither tests nor
-upgrades that statement into an AMR/divergence guarantee.
+The [README's vector-potential rationale](../architecture/overview.md#vector-potential-intent)
+establishes the attributed design goal. The following curl expressions
+establish the local implementation.
+
+The interface declares distinct A, scalar potential, staggered B, and centered B
+groups.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#group=Ax`, `ccl:IllinoisGRMHD/interface.ccl#group=phitilde`, `ccl:IllinoisGRMHD/interface.ccl#group=grmhd_B_stagger`, `ccl:IllinoisGRMHD/interface.ccl#group=grmhd_B_center`
 
 ### `IllinoisGRMHD_compute_B_and_Bstagger_from_A`
 
@@ -48,6 +42,7 @@ The routine first calls the manual staggered symmetry helper for each A
 component and `phitilde`, with component-specific parity arrays and staggering
 arguments. Under the publicly selectable `Symmetry=none`, the helper returns
 without filling.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/compute_B_and_Bstagger_from_A.c#symbol=IllinoisGRMHD_compute_B_and_Bstagger_from_A`, `c:IllinoisGRMHD/src/symmetry_gzs_staggered.c#symbol=IllinoisGRMHD_set_symmetry_gzs_staggered`
 
 Its first full-grid loop computes a discrete curl:
 
@@ -55,10 +50,12 @@ Its first full-grid loop computes a discrete curl:
 - `By_stagger = d_z Ax - d_x Az`;
 - `Bz_stagger = d_x Ay - d_y Ax`.
 
-At lower index edges, shifted indices clamp into a copy pattern; the same
-index construction supplies the source's stated upper-boundary copy handling.
-No metric determinant division occurs here, so staggered B remains
-densitized.
+On a differenced axis, index zero uses the pair `0,1`, copying the first
+interior stencil on that axis. Higher indices, including the last in the
+loop, use the current and previous indices. The source comment also gives an
+upper-boundary copy example. The displayed assignments evaluate the curl at
+each visited point and keep staggered B densitized.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/compute_B_and_Bstagger_from_A.c#symbol=IllinoisGRMHD_compute_B_and_Bstagger_from_A`
 
 The second full-grid loop evaluates `sqrt(abs(det(gamma_ij)))` directly from
 the six metric components. Each centered component is the average of the two
@@ -66,9 +63,17 @@ neighboring staggered values along its own axis, divided by that local square
 root determinant. Thus centering and undensitization occur together. The
 routine finishes by invoking the symmetry helper for centered and staggered B
 with B-component parity arrays and component staggering.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/compute_B_and_Bstagger_from_A.c#symbol=IllinoisGRMHD_compute_B_and_Bstagger_from_A`
 
-Magnetic normalization/rescaling during HydroBase exchange is separate; see
-[HydroBase, GRHayLib, and Tmunu](../integration/hydrobase-grhaylib-and-tmunu.md).
+The header declares the symmetry helper's parity array and staggering arguments.
+Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/IllinoisGRMHD.h#prototype=IllinoisGRMHD_set_symmetry_gzs_staggered`
+
+See the [local header surface](../architecture/cactus-surface-and-build.md#local-header-surface)
+for the adjacent reconstruction indices.
+
+The [HydroBase ingress](../integration/hydrobase-grhaylib-and-tmunu.md#hydrobase-ingress)
+defines normalization of imported A before this curl. Recheck that handoff
+when normalization or reconstruction placement changes.
 
 ### Declared invocation points
 
@@ -82,24 +87,18 @@ Magnetic normalization/rescaling during HydroBase exchange is separate; see
 Both schedule blocks declare writes to A, `phitilde`, centered B, and
 staggered B, then `SYNC` both B groups. This is a declared schedule/call
 contract, not proof of runtime execution.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_compute_B_and_Bstagger_from_A?context=IllinoisGRMHD_Prim2Con2Prim`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_compute_B_and_Bstagger_from_A?context=IllinoisGRMHD_Con2Prim`
 
 ## Sources
 
-- `IllinoisGRMHD/interface.ccl` — groups `Ax`, `Ay`, `Az`, `phitilde`,
-  `grmhd_B_stagger`, and `grmhd_B_center`, including placement/tags.
-- `IllinoisGRMHD/src/compute_B_and_Bstagger_from_A.c` —
-  `IllinoisGRMHD_compute_B_and_Bstagger_from_A`, discrete curl, centering,
-  determinant conversion, and symmetry calls.
-- `IllinoisGRMHD/src/IllinoisGRMHD.h` — declaration of
-  `IllinoisGRMHD_set_symmetry_gzs_staggered` and reconstruction indices.
-- `IllinoisGRMHD/src/symmetry_gzs_staggered.c` — reflected-index formula used
-  by magnetic reconstruction.
-- `IllinoisGRMHD/schedule.ccl` — initial and recurring reconstruction blocks.
-- `IllinoisGRMHD/README` — documented vector-potential design claim.
+- [IllinoisGRMHD.h](../../IllinoisGRMHD/src/IllinoisGRMHD.h)
+- [interface.ccl](../../IllinoisGRMHD/interface.ccl)
+- [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
+- [compute_B_and_Bstagger_from_A.c](../../IllinoisGRMHD/src/compute_B_and_Bstagger_from_A.c)
+- [symmetry_gzs_staggered.c](../../IllinoisGRMHD/src/symmetry_gzs_staggered.c)
 
 ## See Also
 
-- Parent: [Magnetics](index.md)
-- Depends on: [Cactus Surface and Build](../architecture/cactus-surface-and-build.md)
+- See also: [Cactus Surface and Build](../architecture/cactus-surface-and-build.md)
 - See also: [Induction and Lorenz-Gauge RHS](induction-and-lorenz-gauge-rhs.md)
 - See also: [Electromagnetic Boundaries and Symmetry](electromagnetic-boundaries-and-symmetry.md)

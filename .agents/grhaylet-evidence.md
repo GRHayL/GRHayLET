@@ -27,6 +27,23 @@ local sources directly. The existing KB branches do not admit those paths as
 domain evidence. Cross-thorn code reviews may inspect relevant integration
 dependencies, but must preserve branch isolation when compiling KB claims.
 
+### KB Impact
+
+From the repository root, search for literal citations to each changed source path
+with `rg -l -F -- '<path>' <owning-wiki-dir>` using a repository-relative path.
+For IllinoisGRMHD, search `wiki/` with `-g '!wiki/grhaylhd/**' -g '!wiki/grhaylid/**'`
+before `--`. For the other branches, search `wiki/grhaylhd/` or `wiki/grhaylid/`
+directly. Check both paths on a rename.
+
+Check the owning registry's exact paths and patterns, including on zero hits.
+Use its former-ID table where an older key points to an exact member and a
+defining section. For an aggregate, enumerate its tracked members and search
+the owning wiki for their typed citations. Search the wiki for the old key and
+the canonical key in `Impact (source-id):` notes, then follow links to the
+specific owner, affected claims, and open issues. Check aggregate-wide uncovered
+scope in the source map. Search exact changed symbols for interface, parameter,
+gridfunction, schedule, or formula changes.
+
 ## Authority And Interfaces
 
 Inspect owning C/C++ sources and headers, `interface.ccl`, `param.ccl`,
@@ -84,7 +101,7 @@ presence proves selection, not historical execution.
 
 Prepare one candidate. Follow the owning schema, workflows, registry, source map,
 issues, and check contract. Reopen local ground truth for changed claims; update
-affected routes, owner pages, catalog, glossary, reverse dependencies, locators,
+affected routes, owner pages, catalog, glossary, impact notes, locators,
 and issue backlinks together. KB-only scope does not authorize source or external
 dependency repairs.
 
@@ -97,11 +114,11 @@ regardless of filename or location. Reproduce checker regressions only with
 disposable manual fixtures outside the repository.
 
 Never compute or store source fingerprints, digest values, or modification times.
-Reconcile through paths, stable locators, and source-map reverse dependencies.
-Retained KB dates use `MM-DD-YYYY`; routers use `n/a`. Only `plan1.md`, `plan2.md`,
-`plan3.md`, `plan_synth.md`, `tasks1.md`, `tasks2.md`, `tasks3.md`, and `tasks4.md`
-are coordination exemptions; keep them outside KB routes, catalog, source map,
-and source registration. Operational checkpoints are task state, not KB evidence.
+Reconcile through scoped ownership, paths, and stable locators. Keep maintenance
+dates, review coverage, and runtime receipts in the authorized change record.
+Only `plan1.md`, `plan2.md`, `plan3.md`, `plan_synth.md`, `tasks1.md`,
+`tasks2.md`, `tasks3.md`, and `tasks4.md` are coordination exemptions. Keep
+them outside KB routes, catalogs, maps, and source registration.
 
 For agent instruction edits, check links/anchors, activation, precedence, coverage,
 budgets, and exit/delivery paths; use scoped whitespace/link checks and canonical

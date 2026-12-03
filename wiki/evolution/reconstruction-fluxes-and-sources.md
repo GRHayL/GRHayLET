@@ -1,6 +1,6 @@
 # Reconstruction, Fluxes, and Sources
 
-> Status: confirmed · Last reconciled: 10-02-2026
+> IllinoisGRMHD hydrodynamic RHS · Status: confirmed
 > Up: [Evolution](index.md)
 
 ## Summary
@@ -11,15 +11,6 @@ x/y/z PPM reconstruction, face-metric interpolation, characteristic-speed and
 HLLE calls, and conservative flux differences. Reconstructed data and speeds
 also feed magnetic induction, whose algorithm belongs to Magnetics.
 
-Claim evidence:
-
-- Claim: Local schedule declares source-before-flux; all four family implementations then use directional reconstruction, local face/derivative helpers, GRHayL speed/HLLE call boundaries, and flux divergence without a convergence guarantee.
-- Role: descriptive behavior
-- Deciding authority: registered `IllinoisGRMHD/schedule.ccl` RHS groups and four family `evaluate_*_rhs.c`/`calculate_fluxes_rhs.c` implementations
-- Corroboration: registered `IllinoisGRMHD/src/reconstruction_loop.c`, `interpolate_metric_to_face.c`, `compute_metric_derivs.c`, and `IllinoisGRMHD.h` helper roles
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-run; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=not-run; options=Hybrid,HybridEntropy,Tabulated,TabulatedEntropy; date=07-17-2026`
-
 ## Detail
 
 ### Declared stage order
@@ -28,22 +19,29 @@ Claim evidence:
 `IllinoisGRMHD_evaluate_sources_rhs` has no internal predecessor, and
 `IllinoisGRMHD_evaluate_fluxes_rhs` is declared after it. Thus
 source-before-flux is a schedule declaration, not an observed runtime trace.
-All four family source functions set `rho_star_rhs` and enabled advected-extra
-RHS values to zero, also zero `phitilde_rhs` and all three A RHS arrays, then
-write tau and momentum source values. Flux functions subsequently add
-directional differences.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_RHS`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_evaluate_sources_rhs`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_evaluate_fluxes_rhs`
 
 ### Metric and source stage
 
-Over interior points, each `*_evaluate_sources_rhs` function initializes ADM
-metric and extrinsic-curvature records and assembles family primitives. It
-limits velocity/computes `u0`, then calls
-`ghl_calculate_source_terms` with three metric-derivative records.
+Over interior points, each `*_evaluate_sources_rhs` function zeroes
+`rho_star_rhs`, any enabled advected-extra RHS fields, `phitilde_rhs`, and all
+three A RHS arrays (`Ax_rhs`, `Ay_rhs`, `Az_rhs`). It then initializes ADM
+metric and extrinsic-curvature records, assembles family primitives, limits
+velocity/computes `u0`, calls `ghl_calculate_source_terms` with three
+metric-derivative records, and assigns returned tau and momentum source values
+(`tau_rhs`, `Stilde{x,y,z}_rhs`).
 
 `IllinoisGRMHD_compute_metric_derivs` uses the header's four-point centered
 `COMPUTE_DERIV` stencil on lapse, shift, and six spatial-metric components in
 each coordinate direction. The local code supplies reciprocal grid spacing.
 These implementation facts do not establish a measured convergence order.
+
+| Family | Metric and source initialization |
+| --- | --- |
+| Hybrid | Zeroes core hydro/EM RHS arrays; assigns tau/momentum sources (Ev: `c:IllinoisGRMHD/src/Hybrid/evaluate_sources_rhs.c#symbol=IllinoisGRMHD_hybrid_evaluate_sources_rhs`) |
+| HybridEntropy | Also zeroes `ent_star_rhs`; assigns tau/momentum sources (Ev: `c:IllinoisGRMHD/src/HybridEntropy/evaluate_sources_rhs.c#symbol=IllinoisGRMHD_hybrid_entropy_evaluate_sources_rhs`) |
+| Tabulated | Also zeroes `Ye_star_rhs`; assigns tau/momentum sources (Ev: `c:IllinoisGRMHD/src/Tabulated/evaluate_sources_rhs.c#symbol=IllinoisGRMHD_tabulated_evaluate_sources_rhs`) |
+| TabulatedEntropy | Also zeroes `ent_star_rhs` and `Ye_star_rhs`; assigns tau/momentum sources (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/evaluate_sources_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_evaluate_sources_rhs`) |
 
 ### Directional flux stage
 
@@ -79,13 +77,12 @@ applying the abort policy; TabulatedEntropy has no donor retry. Entropy
 families carry entropy flux, and tabulated families carry electron-fraction
 flux.
 
-Claim evidence:
-- Claim: All four directional calculators attempt face-velocity limiting before caching; failed wider-loop calls restore original values, hydro calls check their limiter errors, and transverse reconstruction adds no limiter.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/src/Hybrid/calculate_fluxes_rhs.c`, `IllinoisGRMHD/src/HybridEntropy/calculate_fluxes_rhs.c`, `IllinoisGRMHD/src/Tabulated/calculate_fluxes_rhs.c`, and `IllinoisGRMHD/src/TabulatedEntropy/calculate_fluxes_rhs.c`, first and second loops
-- Corroboration: registered `IllinoisGRMHD/src/reconstruction_loop.c`, IllinoisGRMHD_reconstruction_loop
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=local source and declaration inspection; date=10-02-2026`
+| Family | Directional dispatch | Face flux and RHS accumulation |
+| --- | --- | --- |
+| Hybrid | Directional driver (Ev: `c:IllinoisGRMHD/src/Hybrid/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_evaluate_fluxes_rhs`) | Face flux and RHS update (Ev: `c:IllinoisGRMHD/src/Hybrid/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_calculate_flux_dir_rhs`) |
+| HybridEntropy | Directional driver (Ev: `c:IllinoisGRMHD/src/HybridEntropy/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_entropy_evaluate_fluxes_rhs`) | Face flux and RHS update (Ev: `c:IllinoisGRMHD/src/HybridEntropy/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_entropy_calculate_flux_dir_rhs`) |
+| Tabulated | Directional driver (Ev: `c:IllinoisGRMHD/src/Tabulated/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_evaluate_fluxes_rhs`) | Face flux and RHS update (Ev: `c:IllinoisGRMHD/src/Tabulated/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_calculate_flux_dir_rhs`) |
+| TabulatedEntropy | Directional driver (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_evaluate_fluxes_rhs`) | Face flux and RHS update (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_calculate_flux_dir_rhs`) |
 
 ### Shared reconstruction and induction handoff
 
@@ -96,54 +93,62 @@ the A RHS, retain `cmin/cmax`, and invoke `IllinoisGRMHD_A_flux_rhs` between
 directional hydro stages. Successful first-loop limiter calls cache limited
 face velocities; failed calls retain original values. The second, transverse
 reconstruction has no subsequent velocity limiter. Details belong to
-[Induction and Lorenz-Gauge RHS](../magnetics/induction-and-lorenz-gauge-rhs.md).
+[the HLL induction contribution](../magnetics/induction-and-lorenz-gauge-rhs.md#hll-induction-contribution).
+
+`IllinoisGRMHD_interpolate_metric_to_face` applies `COMPUTE_FCVAL` to lapse,
+shift, and the six spatial-metric components. The shared reconstruction loop
+has no EOS branch.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/interpolate_metric_to_face.c#symbol=IllinoisGRMHD_interpolate_metric_to_face`, `c:IllinoisGRMHD/src/reconstruction_loop.c#symbol=IllinoisGRMHD_reconstruction_loop`
 
 This page makes no untested claim about convergence, thread safety, numerical
 stability, or external GRHayL algorithms.
+
+The [induction stage](../magnetics/induction-and-lorenz-gauge-rhs.md#hll-induction-contribution)
+consumes reconstructed data from the flux loop. Recheck that handoff when
+the A flux interface, staggered data, or reconstruction phases change.
 
 ### Defined derivative carriers and checked face thermodynamics
 
 `IllinoisGRMHD_compute_metric_derivs` initializes a raw derivative carrier with
 lapse, shift, and symmetric covariant spatial-metric derivatives. It never
-passes that tensor to physical-metric inversion. The Tabulated face kernel
-checks each pressure-to-thermal inverse return status before characteristic
-speed/flux calls; a failed reconstructed-state inversion retries with the
-donor cell's density, `Y_e`, pressure, and temperature and aborts only if that
-also fails. The right donor is the current cell; the left donor is the cell
-one point lower in the flux direction. TabulatedEntropy aborts on its first
-inversion failure.
-Hybrid entropy reconstruction reads the thorn proxy; the compiled tabulated
-entropy kernel remains guarded out at startup.
+passes that tensor to physical-metric inversion.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/compute_metric_derivs.c#symbol=IllinoisGRMHD_compute_metric_derivs`, `macro:IllinoisGRMHD/src/IllinoisGRMHD.h#name=COMPUTE_DERIV`
 
-Claim evidence:
-- Claim: Derivative preparation avoids physical-metric inversion; Tabulated retries a failed face inverse with the matching donor thermal state before aborting, while TabulatedEntropy aborts on its first inverse failure; both check errors before flux evaluation.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/src/compute_metric_derivs.c`, `IllinoisGRMHD_compute_metric_derivs`; registered `IllinoisGRMHD/src/Tabulated/calculate_fluxes_rhs.c`, `IllinoisGRMHD_tabulated_calculate_flux_dir_rhs`; registered `IllinoisGRMHD/src/TabulatedEntropy/calculate_fluxes_rhs.c`, `IllinoisGRMHD_tabulated_entropy_calculate_flux_dir_rhs`
-- Corroboration: none available for the local status-check policy; the two registered face kernels expose their distinct retry/abort branches, and the derivative helper contains the raw assignments
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=local source and declaration inspection; date=10-02-2026`
+The Tabulated face kernel checks each pressure-to-thermal inverse return status
+before characteristic speed/flux calls; a failed reconstructed-state inversion
+retries with the donor cell's density, `Y_e`, pressure, and temperature and
+aborts only if that also fails. The right donor is the current cell; the left
+donor is the cell one point lower in the flux direction. TabulatedEntropy aborts
+on its first inversion failure.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/Tabulated/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_calculate_flux_dir_rhs`, `c:IllinoisGRMHD/src/TabulatedEntropy/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_calculate_flux_dir_rhs`
+
+Hybrid entropy reconstruction reads the thorn proxy; the
+[startup guard](state-and-eos-modes.md#supported-entropy-boundary-and-simple-thermodynamics)
+keeps the compiled tabulated entropy kernel out.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/HybridEntropy/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_entropy_calculate_flux_dir_rhs`
 
 ## Sources
 
-- `IllinoisGRMHD/schedule.ccl` — groups `IllinoisGRMHD_RHS`,
-  `IllinoisGRMHD_evaluate_sources_rhs`, and
-  `IllinoisGRMHD_evaluate_fluxes_rhs`.
-- Registered aggregates `illinoisgrmhd-hybrid`,
-  `illinoisgrmhd-hybrid-entropy`, `illinoisgrmhd-tabulated`, and
-  `illinoisgrmhd-tabulated-entropy` — four `*_evaluate_sources_rhs`,
-  `*_evaluate_fluxes_rhs`, and `*_calculate_flux_dir_rhs` function sets.
-- `IllinoisGRMHD/src/reconstruction_loop.c` —
-  `IllinoisGRMHD_reconstruction_loop`.
-- `IllinoisGRMHD/src/interpolate_metric_to_face.c` —
-  `IllinoisGRMHD_interpolate_metric_to_face`.
-- `IllinoisGRMHD/src/compute_metric_derivs.c` —
-  `IllinoisGRMHD_compute_metric_derivs`.
-- `IllinoisGRMHD/src/IllinoisGRMHD.h` — `COMPUTE_FCVAL` and
-  `COMPUTE_DERIV` macros.
+- [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
+- [src/Hybrid/calculate_fluxes_rhs.c](../../IllinoisGRMHD/src/Hybrid/calculate_fluxes_rhs.c)
+- [src/Hybrid/evaluate_fluxes_rhs.c](../../IllinoisGRMHD/src/Hybrid/evaluate_fluxes_rhs.c)
+- [src/Hybrid/evaluate_sources_rhs.c](../../IllinoisGRMHD/src/Hybrid/evaluate_sources_rhs.c)
+- [src/HybridEntropy/calculate_fluxes_rhs.c](../../IllinoisGRMHD/src/HybridEntropy/calculate_fluxes_rhs.c)
+- [src/HybridEntropy/evaluate_fluxes_rhs.c](../../IllinoisGRMHD/src/HybridEntropy/evaluate_fluxes_rhs.c)
+- [src/HybridEntropy/evaluate_sources_rhs.c](../../IllinoisGRMHD/src/HybridEntropy/evaluate_sources_rhs.c)
+- [IllinoisGRMHD.h](../../IllinoisGRMHD/src/IllinoisGRMHD.h)
+- [src/Tabulated/calculate_fluxes_rhs.c](../../IllinoisGRMHD/src/Tabulated/calculate_fluxes_rhs.c)
+- [src/Tabulated/evaluate_fluxes_rhs.c](../../IllinoisGRMHD/src/Tabulated/evaluate_fluxes_rhs.c)
+- [src/Tabulated/evaluate_sources_rhs.c](../../IllinoisGRMHD/src/Tabulated/evaluate_sources_rhs.c)
+- [src/TabulatedEntropy/calculate_fluxes_rhs.c](../../IllinoisGRMHD/src/TabulatedEntropy/calculate_fluxes_rhs.c)
+- [src/TabulatedEntropy/evaluate_fluxes_rhs.c](../../IllinoisGRMHD/src/TabulatedEntropy/evaluate_fluxes_rhs.c)
+- [src/TabulatedEntropy/evaluate_sources_rhs.c](../../IllinoisGRMHD/src/TabulatedEntropy/evaluate_sources_rhs.c)
+- [compute_metric_derivs.c](../../IllinoisGRMHD/src/compute_metric_derivs.c)
+- [interpolate_metric_to_face.c](../../IllinoisGRMHD/src/interpolate_metric_to_face.c)
+- [reconstruction_loop.c](../../IllinoisGRMHD/src/reconstruction_loop.c)
 
 ## See Also
 
-- Parent: [Evolution](index.md)
-- Depends on: [State and EOS Modes](state-and-eos-modes.md)
-- Implements: [Schedule Lifecycle](../architecture/schedule-lifecycle.md)
+- See also: [State and EOS Modes](state-and-eos-modes.md)
+- See also: [Schedule Lifecycle](../architecture/schedule-lifecycle.md)
 - See also: [Induction and Lorenz-Gauge RHS](../magnetics/induction-and-lorenz-gauge-rhs.md)

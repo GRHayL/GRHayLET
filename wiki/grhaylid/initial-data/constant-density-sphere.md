@@ -1,67 +1,55 @@
 # Constant-Density Sphere Initial Data
 
-> Page status: reviewed · Last reviewed: 10-04-2026
+> GRHayLID Tabulated setup, input guards, and initialized state · Status: confirmed
 > Up: [Initial Data](index.md)
-
-## Scope and Non-Scope
-
-This page owns the local declarations and visible dataflow described below.
-Only GRHayLID sources are domain evidence. Framework execution, library
-semantics, production-table provenance, and numerical validation remain
-out of scope.
 
 ## Summary
 
-ConstantDensitySphere requires Tabulated EOS and both GRHayLID Ye/T selectors.
-The body checks active Ye/T/metric storage and finite effective-bounds input
-triples. EOS outputs use CCTK_REAL temporaries, return codes and output finiteness
-are checked before the grid loop, and each point's metric is checked.
+ConstantDensitySphere publishes independent Tabulated EOS states inside and
+outside a coordinate radius, with a configurable interior velocity.
 
-## Mode Applicability
+## Detail
 
-| Applicability | Local surface |
-| --- | --- |
-| ConstantDensitySphere | Tabulated gas/sphere initialization with checked inputs and EOS results. |
+### Preconditions and schedule
 
-## Claim-Evidence
+The ThornGuide describes the three-dimensional ConstantDensitySphere setup with
+`EOS_type=Tabulated` and local Ye/T selectors.
+Claim CONSTANT-DENSITY-SPHERE-02 · declared · stated-purpose · ConstantDensitySphere
+Evidence (descriptive behavior): `doc:GRHayLID/doc/documentation.tex#section=ConstantDensitySphere`
 
-| Claim ID | Claim | Status | Evidence | Typed locator |
-| --- | --- | --- | --- | --- |
-| `CONSTANT-DENSITY-SPHERE-01` | ConstantDensitySphere checks selectors, storage, finite effective bounds, EOS return codes, and outputs. | visible-implementation | Named local source | `c:GRHayLID/src/ConstantDensitySphere.c#symbol=GRHayLID_ConstantDensitySphere` |
-| `CONSTANT-DENSITY-SPHERE-02` | ThornGuide describes the supported three-dimensional family and Tabulated selector. | declared | Named local source | `doc:GRHayLID/doc/documentation.tex#section=ConstantDensitySphere` |
-| `CONSTANT-DENSITY-SPHERE-03` | Schedule description names three-dimensional data and declares metric reads and primitive writes. | declared | Named local source | `ccl:GRHayLID/schedule.ccl#schedule=GRHayLID_ConstantDensitySphere` |
+The CCL places the selected setup in `HydroBase_Initial`, reads coordinates and
+metric, and declares writes to density, pressure, epsilon, velocity, electron fraction,
+and temperature.
+Claim CONSTANT-DENSITY-SPHERE-03 · declared · schedule-intent · ConstantDensitySphere
+Evidence (scientific/interface requirement): `ccl:GRHayLID/schedule.ccl#schedule=GRHayLID_ConstantDensitySphere`
 
-## Details
+### State construction
 
-Gas evaluates one primitive triple; sphere evaluates interior and exterior
-triples independently before entering the loop. Density and temperature must
-be strictly positive, all inputs finite, and each triple within the configured
-effective rho/Ye/T bounds. A failed lookup is diagnosed with its region and
-requested triple; neither output is published after a failed EOS status.
+The body checks Tabulated, both selectors, and storage. It validates positive finite
+density and temperature and the effective rho/Ye/T bounds for interior and exterior
+triples. It checks EOS status and finite `CCTK_REAL` outputs before any point publishes
+them. Each point checks the ADMBase Cartesian identity spatial metric through
+`GRHayLID_check_flat_metric`.
+Claim CONSTANT-DENSITY-SPHERE-01 · visible-implementation · visible-dataflow · ConstantDensitySphere
+Evidence (descriptive behavior): `c:GRHayLID/src/ConstantDensitySphere.c#symbol=GRHayLID_ConstantDensitySphere`, `c:GRHayLID/src/GRHayLID.h#symbol=GRHayLID_check_flat_metric`
 
-The loop uses exterior state for r>radius and interior state otherwise, including equality. Exterior velocity is zero. Interior velocity is checked finite and strictly subluminal in Cartesian components; radius is finite and nonnegative.
+Before the grid loop, the body checks finite nonnegative radius and finite Cartesian
+interior velocity components with `vx*vx + vy*vy + vz*vz < 1`. The loop uses exterior
+state with zero velocity for `r > radius` and interior state at or below radius.
 
-Sentinel defaults still require explicit setup parameters. Header guards add
-runtime input checks beyond the CCL ranges. Library output meanings, coordinate
-r semantics, and physical table validity remain external. The revised guide
-uses the same Tabulated capitalization as the bodies; GID-0011 and GID-0014
-record the resolved schedule-description and guide discrepancies.
-
-## Caveats
-
-Storage and schedule declarations do not prove allocation or execution.
-Local guards and calls do not establish external error or interpolation
-semantics. No checked-in GRHayLID test/parfile/oracle validates this path.
+See the [parameter and sentinel declarations](../integration/parameters-and-configurations.md#sphere-controls)
+for every setup value. Recheck their matching body inputs when the declaration
+changes. EOS interpolation, how a configured grid supplies coordinate `r`, and
+numerical validation need separate external or configured evidence.
 
 ## Sources
 
-- [ConstantDensitySphere.c](../../../GRHayLID/src/ConstantDensitySphere.c)
 - [documentation.tex](../../../GRHayLID/doc/documentation.tex)
 - [schedule.ccl](../../../GRHayLID/schedule.ccl)
+- [ConstantDensitySphere.c](../../../GRHayLID/src/ConstantDensitySphere.c)
+- [GRHayLID.h](../../../GRHayLID/src/GRHayLID.h)
 
-## Related Pages
+## See Also
 
-- [Other Tabulated Family](isotropic-gas.md)
-- [GRHayLib Contract](../integration/grhaylib-contract.md)
-- [GID-0011](../contradictions.md#gid-0011)
-- [GID-0014](../contradictions.md#gid-0014)
+- See also: [Other Tabulated Family](isotropic-gas.md)
+- See also: [GRHayLib Contract](../integration/grhaylib-contract.md)

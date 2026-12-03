@@ -1,39 +1,24 @@
 # One-Dimensional Magnetic Tests
 
-> Page status: reviewed · Last reviewed: 10-02-2026
+> GRHayLID magnetic benchmark states, normalization, and component placement · Status: confirmed
 > Up: [Initial Data](index.md)
-
-## Scope and Non-Scope
-
-This page owns the local declarations and visible dataflow described below.
-Only GRHayLID sources are domain evidence. Framework execution, library
-semantics, production-table provenance, and numerical validation remain
-out of scope.
 
 ## Summary
 
-Both magnetic selectors must name GRHayLID. The body checks storage for
-Avec/Bvec/metric, checks the identity metric, rotates benchmark fields, and
-writes Bvec at base coordinates. Avec uses component-specific transverse
-half-cell shifts when stagger_A_fields=yes.
+The magnetic generator writes direct B and vector potential A after the
+one-dimensional hydro setup. Each A component can use distinct transverse
+half-cell offsets.
 
-## Mode Applicability
+## Detail
 
-| Applicability | Local surface |
-| --- | --- |
-| HydroTest1D+Magnetic | Enabled both-selector magnetic production on Cartesian identity-metric data. |
-
-## Claim-Evidence
-
-| Claim ID | Claim | Status | Evidence | Typed locator |
-| --- | --- | --- | --- | --- |
-| `ONE-D-TESTS-MAGNETIC-01` | The body requires both selectors, checks storage/metric, and writes both destinations. | visible-implementation | Named local source | `c:GRHayLID/src/1D_tests_magnetic_data.c#symbol=GRHayLID_1D_tests_magnetic_data` |
-| `ONE-D-TESTS-MAGNETIC-02` | stagger_A_fields is consumed in component-specific coordinate expressions. | visible-implementation | Named local source | `c:GRHayLID/src/1D_tests_magnetic_data.c#symbol=GRHayLID_1D_tests_magnetic_data` |
-| `ONE-D-TESTS-MAGNETIC-03` | Both magnetic selectors extend HydroBase with GRHayLID. | declared | Named local source | `ccl:GRHayLID/param.ccl#parameter=initial_Avec` |
-| `ONE-D-TESTS-MAGNETIC-04` | README declares normalized Balsara coefficients and the rescale_magnetics=no import requirement. | declared | Named local source | `doc:GRHayLID/README#section=1. Purpose` |
-| `ONE-D-TESTS-MAGNETIC-05` | stagger_A_fields defaults to yes in CCL. | declared | Parameter declaration | `ccl:GRHayLID/param.ccl#parameter=stagger_A_fields` |
-
-## Details
+The body requires both GRHayLID magnetic selectors, active storage for Avec, Bvec, and
+the metric, and the identity spatial metric. The
+[producer matrix](../integration/hydrobase-keyword-extensions.md#producer-matrix)
+covers both selectors, and the
+[declared schedule](../architecture/schedule-lifecycle.md#scheduled-operations)
+gives the gate.
+Claim ONE-D-TESTS-MAGNETIC-01 · visible-implementation · visible-dataflow · HydroTest1D+Magnetic
+Evidence (descriptive behavior): `c:GRHayLID/src/1D_tests_magnetic_data.c#symbol=GRHayLID_1D_tests_magnetic_data`, `ccl:GRHayLID/param.ccl#parameter=initial_Avec`, `ccl:GRHayLID/param.ccl#parameter=initial_Bvec`
 
 ### Benchmark states
 
@@ -57,35 +42,30 @@ for z. Direct Bvec uses the base coordinate to select the side.
 | Ay | (x+dx/2,y,z+dz/2) |
 | Az | (x+dx/2,y+dy/2,z) |
 
-With staggering disabled all three components use base coordinates. Each
-component chooses its side using its shifted longitudinal coordinate.
-For x-oriented data the potential is (By*z-Bz*y,0,Bx*y); for y it is
-(By*z,Bz*x-Bx*z,0); for z it is (0,Bz*x,Bx*y-By*x), evaluated separately
-at each component's coordinates. Runtime curl, boundary stencil, and gauge
-compatibility are not established by these assignments.
+With staggering disabled, A and B use base coordinates. With it enabled, each A
+component selects its side by the shock-direction coordinate of its placement above:
+shifted by half a grid spacing for the two components perpendicular to the shock
+direction and unshifted for the component along it. The potentials for
+x, y, and z are respectively `(By*z-Bz*y,0,Bx*y)`, `(By*z,Bz*x-Bx*z,0)`, and
+`(0,Bz*x,Bx*y-By*x)`, evaluated at each component's coordinates.
+Claim ONE-D-TESTS-MAGNETIC-02 · visible-implementation · visible-dataflow · HydroTest1D+Magnetic
+Evidence (descriptive behavior): `c:GRHayLID/src/1D_tests_magnetic_data.c#symbol=GRHayLID_1D_tests_magnetic_data`, `ccl:GRHayLID/param.ccl#parameter=stagger_A_fields`
 
-README requires Cartesian coordinates and an identity spatial metric from
-ADMBase, and records the importer normalization requirement. Its external
-consumer statements are documented prerequisites, not sibling-thorn evidence
-in this branch. Historical GID-0002/0004/0012 are resolved by output documentation,
-visible shifts, and matching both-selector guards.
-
-## Caveats
-
-Storage and schedule declarations do not prove allocation or execution.
-Local guards and calls do not establish external error or interpolation
-semantics. No checked-in GRHayLID test/parfile/oracle validates this path.
+The README requires Cartesian coordinates with the ADMBase identity spatial metric. It
+documents the normalized Balsara coefficients and requires `rescale_magnetics=no` at
+import. The
+[placement proposals](../validation/coverage-gaps.md#ranked-evidence-proposals) cover
+runtime curl, boundaries, gauge, and normalization.
+Claim ONE-D-TESTS-MAGNETIC-04 · declared · stated-purpose · HydroTest1D+Magnetic
+Evidence (descriptive behavior): `doc:GRHayLID/README#section=1. Purpose`
 
 ## Sources
 
-- [1D_tests_magnetic_data.c](../../../GRHayLID/src/1D_tests_magnetic_data.c)
-- [param.ccl](../../../GRHayLID/param.ccl)
 - [README](../../../GRHayLID/README)
+- [param.ccl](../../../GRHayLID/param.ccl)
+- [1D_tests_magnetic_data.c](../../../GRHayLID/src/1D_tests_magnetic_data.c)
 
-## Related Pages
+## See Also
 
-- [Hydro Tests](one-d-tests-hydro.md)
-- [Parameters](../integration/parameters-and-configurations.md)
-- [GID-0002](../contradictions.md#gid-0002)
-- [GID-0004](../contradictions.md#gid-0004)
-- [GID-0012](../contradictions.md#gid-0012)
+- See also: [Hydro Tests](one-d-tests-hydro.md)
+- See also: [Parameters](../integration/parameters-and-configurations.md)

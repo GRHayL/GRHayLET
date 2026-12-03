@@ -1,6 +1,6 @@
 # GRHayLID Validation
 
-> Page status: router · Last reviewed: n/a
+> GRHayLID validation routes · Status: router
 > Up: [GRHayLID Knowledge Base](../index.md)
 
 | Page | Use it for |

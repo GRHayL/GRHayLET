@@ -1,6 +1,6 @@
 # Induction and Lorenz-Gauge RHS
 
-> Status: confirmed · Last reconciled: 10-02-2026
+> IllinoisGRMHD vector-potential RHS · Status: confirmed
 > Up: [Magnetics](index.md)
 
 ## Summary
@@ -11,15 +11,6 @@ terms for A. A later declared RHS stage adds gauge gradients and replaces the
 `phitilde` RHS using interpolated metric/A data and GRHayL's configured Lorenz
 damping input.
 
-Claim evidence:
-
-- Claim: Local callers and helpers establish the A-flux direction order, HLL input assembly, gauge-gradient addition, scratch reuse, and exact Lorenz damping input; external HLL, characteristic, interpolation, and gauge internals are not claimed.
-- Role: descriptive behavior
-- Deciding authority: registered `IllinoisGRMHD/src/A_flux_rhs.c` and `evaluate_phitilde_and_A_gauge_rhs.c` named functions
-- Corroboration: registered four family `evaluate_fluxes_rhs.c` callers and `IllinoisGRMHD/schedule.ccl` RHS ordering
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-run; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=not-run; options=all four EOS callers; date=07-18-2026`
-
 ## Detail
 
 ### Caller and direction relationship
@@ -27,18 +18,11 @@ Claim evidence:
 Every family `*_evaluate_fluxes_rhs` has the same magnetic call structure.
 After each directional hydro reconstruction it uses the shared reconstruction
 helper for transverse staggered B and already reconstructed velocities
-`vxr/vyr/vzr/vxl/vyl/vzl`. Successful first-loop calls cache speed-limited
-face velocities; failed calls retain the original values. The transverse
+`vxr/vyr/vzr/vxl/vyl/vzl`. Successful first-loop limiter calls in the
+[directional calculators](../evolution/reconstruction-fluxes-and-sources.md#directional-flux-stage)
+cache speed-limited face velocities; failed calls retain the original values. The transverse
 reconstruction does not limit its output velocities, so edge admissibility
 is not guaranteed.
-
-Claim evidence:
-- Claim: Cached velocity inputs reflect successful face limiter calls or restored originals on error; the transverse reconstruction and A-flux assembly add no velocity limiting.
-- Role: public/scientific contract
-- Deciding authority: registered `IllinoisGRMHD/src/Hybrid/calculate_fluxes_rhs.c`, `IllinoisGRMHD/src/HybridEntropy/calculate_fluxes_rhs.c`, `IllinoisGRMHD/src/Tabulated/calculate_fluxes_rhs.c`, and `IllinoisGRMHD/src/TabulatedEntropy/calculate_fluxes_rhs.c`, cache writes; registered `IllinoisGRMHD/src/reconstruction_loop.c`, IllinoisGRMHD_reconstruction_loop
-- Corroboration: registered `IllinoisGRMHD/src/A_flux_rhs.c`, IllinoisGRMHD_A_flux_rhs
-- Validation: `inspected=pass; generated=not-run; built=not-run; run=not-run; result_checked=not-run`
-- Dimensions: `platform=not-applicable; tool_version=not-applicable; backend=not-run; precision=not-applicable; GPU=not-applicable; restart=not-run; distributed=not-run; error_path=inspected-not-run; options=local source and declaration inspection; date=10-02-2026`
 
 The caller order is:
 
@@ -50,6 +34,13 @@ The caller order is:
 This interleaving reuses the family caller's `cmin/cmax` arrays and
 `grmhd_primitives_reconstructed_temps`. Family EOS differences affect the
 hydrodynamic states/speeds upstream; the local A-flux helper itself is shared.
+
+| Family | Direction-specific caller |
+| --- | --- |
+| Hybrid | Flux caller (Ev: `c:IllinoisGRMHD/src/Hybrid/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_evaluate_fluxes_rhs`) |
+| HybridEntropy | Flux caller (Ev: `c:IllinoisGRMHD/src/HybridEntropy/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_hybrid_entropy_evaluate_fluxes_rhs`) |
+| Tabulated | Flux caller (Ev: `c:IllinoisGRMHD/src/Tabulated/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_evaluate_fluxes_rhs`) |
+| TabulatedEntropy | Flux caller (Ev: `c:IllinoisGRMHD/src/TabulatedEntropy/evaluate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_evaluate_fluxes_rhs`) |
 
 ### HLL induction contribution
 
@@ -65,6 +56,7 @@ different face location than the edge-centered A flux and attributes an
 expected negligible effect to prior discussion. This is a source-commented
 placement caveat, not locally executed validation. The external HLL formula
 and characteristic-speed internals are not inferred.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/A_flux_rhs.c#symbol=IllinoisGRMHD_A_flux_rhs`, `c:IllinoisGRMHD/src/IllinoisGRMHD.h#enum=recon_indices`, `c:IllinoisGRMHD/src/reconstruction_loop.c#symbol=IllinoisGRMHD_reconstruction_loop`
 
 ### Gauge and `phitilde` stage
 
@@ -94,28 +86,22 @@ stencil handoff, not GRHayL's internal gauge formula.
 The source-stage family functions zero A and `phitilde` RHS arrays first;
 family flux calls assign induction A terms; this later gauge stage adds A
 gradients and sets `phitilde_rhs`. Schedule declarations preserve that order.
+Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/evaluate_phitilde_and_A_gauge_rhs.c#symbol=IllinoisGRMHD_evaluate_phitilde_and_A_gauge_rhs`, `ccl:IllinoisGRMHD/schedule.ccl#schedule=IllinoisGRMHD_evaluate_phitilde_and_A_gauge_rhs`
 
 ## Sources
 
-- `IllinoisGRMHD/src/A_flux_rhs.c` — `IllinoisGRMHD_A_flux_rhs`, HLL variable
-  assembly, placement caveat, and `ghl_HLL_flux_with_Btilde` call.
-- `IllinoisGRMHD/src/evaluate_phitilde_and_A_gauge_rhs.c` —
-  `IllinoisGRMHD_evaluate_phitilde_and_A_gauge_rhs`, interpolation, scratch
-  aliases, gauge gradients, damping input, and `phitilde` RHS call.
-- `IllinoisGRMHD/src/reconstruction_loop.c` —
-  `IllinoisGRMHD_reconstruction_loop` used for magnetic transverse states.
-- Registered aggregates `illinoisgrmhd-hybrid`,
-  `illinoisgrmhd-hybrid-entropy`, `illinoisgrmhd-tabulated`, and
-  `illinoisgrmhd-tabulated-entropy` — four `*_evaluate_fluxes_rhs` callers and
-  identical direction ordering.
-- `IllinoisGRMHD/src/IllinoisGRMHD.h` — reconstruction indices and A-flux
-  helper signature.
-- `IllinoisGRMHD/schedule.ccl` — family flux blocks and
-  `IllinoisGRMHD_evaluate_phitilde_and_A_gauge_rhs` ordering.
+- [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
+- [A_flux_rhs.c](../../IllinoisGRMHD/src/A_flux_rhs.c)
+- [src/Hybrid/evaluate_fluxes_rhs.c](../../IllinoisGRMHD/src/Hybrid/evaluate_fluxes_rhs.c)
+- [src/HybridEntropy/evaluate_fluxes_rhs.c](../../IllinoisGRMHD/src/HybridEntropy/evaluate_fluxes_rhs.c)
+- [IllinoisGRMHD.h](../../IllinoisGRMHD/src/IllinoisGRMHD.h)
+- [src/Tabulated/evaluate_fluxes_rhs.c](../../IllinoisGRMHD/src/Tabulated/evaluate_fluxes_rhs.c)
+- [src/TabulatedEntropy/evaluate_fluxes_rhs.c](../../IllinoisGRMHD/src/TabulatedEntropy/evaluate_fluxes_rhs.c)
+- [evaluate_phitilde_and_A_gauge_rhs.c](../../IllinoisGRMHD/src/evaluate_phitilde_and_A_gauge_rhs.c)
+- [reconstruction_loop.c](../../IllinoisGRMHD/src/reconstruction_loop.c)
 
 ## See Also
 
-- Parent: [Magnetics](index.md)
-- Depends on: [Reconstruction, Fluxes, and Sources](../evolution/reconstruction-fluxes-and-sources.md)
-- Depends on: [Staggered State and Magnetic Reconstruction](staggered-state-and-magnetic-reconstruction.md)
+- See also: [Reconstruction, Fluxes, and Sources](../evolution/reconstruction-fluxes-and-sources.md)
+- See also: [Staggered State and Magnetic Reconstruction](staggered-state-and-magnetic-reconstruction.md)
 - See also: [Schedule Lifecycle](../architecture/schedule-lifecycle.md)

@@ -1,63 +1,31 @@
 # GRHayLID KB Workflows
 
-> Page status: reviewed · Last reviewed: 07-19-2026
+> Page status: reviewed
 
 ## Register Sources
 
-1. Run `rg --files GRHayLID` from repository root and sort results.
-2. Add one exact path or one non-overlapping pattern to the
-   [source registry](../../raw/grhaylid/SOURCES.md).
-3. Confirm every expansion is file-only, remains below `GRHayLID/**`, and has
-   exactly one owner. Do not store fingerprints, digests, or modification
-   times.
-4. Keep new records `registered` until at least one reviewed page consumes a
-   resolving typed locator through the [source map](source-map.md).
+Follow the [shared registration workflow](../workflows.md#register-and-ingest-a-source).
+Compare tracked and visible paths under `GRHayLID/`. Assign one owner
+and preserve lifecycle and ingest in the registry.
 
 ## Add or Reconcile Pages
 
-1. Start from [schema](SCHEMA.md); use `draft` during construction.
-2. Inspect only local GRHayLID evidence needed for each claim. Phrase CCL and
-   build facts as declarations, C/header facts as visible implementation,
-   checked-in absences as coverage gaps, and external semantics as out of
-   scope.
-3. Add the page ID to [catalog](catalog.md) and canonical edge rows to the
-   [source map](source-map.md) in the same slice.
-4. Review both sides of any disagreement. Add or update a typed record in
-   [issues](contradictions.md); every live affected page links its exact anchor.
-5. Promote to `reviewed` only after static claim, locator, edge, link, and issue
-   review. This never records build, run, or test success.
+Start at the [branch index](index.md) and apply the [schema](SCHEMA.md).
+Reopen the specific local declaration or body. Update evidence, routes,
+catalog aliases, defining sections and issue backlinks together. Follow
+[shared source-change lookup](../workflows.md#living-source-reconciliation).
+For retiring issues, record the durable locator and reconcile the affected
+leaves and IDs in the same change.
 
 ## Verify Safely
 
-Run both canonical commands:
-
-```text
-python tools/kb_lint.py
-python tools/kb_lint.py --all
-```
-
-Run each twice when checking determinism; compare exit code, stdout, stderr,
-and check IDs directly. Use `mktemp -d` copies for negative fixtures. Never
-mutate or execute `GRHayLID/**`, generate source artifacts, build the thorn, or
-run Cactus tests during KB maintenance.
+Follow the [shared safe verification](../workflows.md#safe-verification) and run
+both canonical lint modes as described in [checks](lint/CHECKS.md). Review claim
+semantics against `GRHayLID/**` and keep its sources intact.
 
 ## Publication
 
-Keep the branch `unpublished` until exact target, routes, reviewed leaves,
-catalog, edges, issue backlinks, registry, and deterministic checks close.
-Publication is one atomic slice: set branch index to `ready` and add every root
-route together. Any later structural drift returns publication to
-`unpublished` before root navigation changes.
-
-Before publication, probe these routes from the [branch index](index.md):
-
-- purpose and build through [Architecture](architecture/index.md);
-- a Balsara test, magnetic initialization, beta equilibrium, and entropy
-  through [Initial Data](initial-data/index.md);
-- keyword extensions and `stagger_A_fields` through
-  [Integration](integration/index.md); and
-- checked-in test absence through [Validation](validation/index.md).
-
-Each domain leaf must resolve within two links from branch index. Navigation
-stays in `wiki/grhaylid/**` except the branch index's exact root `Up` link and
-the governance allowances in the schema.
+Follow the
+[shared namespaced-branch publication workflow](../workflows.md#namespaced-branch-publication)
+while preserving this branch's independent publication line at the branch index
+and its `GRHayLID/**` evidence scope.

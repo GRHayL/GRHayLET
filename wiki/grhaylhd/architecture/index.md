@@ -1,6 +1,6 @@
 # GRHayLHD Architecture
 
-> Page status: router · Last reviewed: n/a
+> GRHayLHD architecture routes · Status: router
 > Up: [GRHayLHD Knowledge Base](../index.md)
 
 | Page | Use it for |

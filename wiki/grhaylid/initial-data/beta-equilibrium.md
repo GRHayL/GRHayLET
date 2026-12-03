@@ -1,89 +1,99 @@
 # Beta Equilibrium
 
-> Page status: reviewed · Last reviewed: 10-02-2026
+> GRHayLID Tabulated beta equilibrium, storage, residual, and writeback · Status: confirmed
 > Up: [Initial Data](index.md)
-
-## Scope and Non-Scope
-
-This page owns the local declarations and visible dataflow described below.
-Only GRHayLID sources are domain evidence. Framework execution, library
-semantics, production-table provenance, and numerical validation remain
-out of scope.
 
 ## Summary
 
-The standalone routine now searches Ye at each actual density and requested
-temperature using the visible residual mu_e-mu_n+mu_p. It recognizes
-node/tolerance-qualified roots, rejects missing roots and failed lookups,
-and checks the final residual. Atmosphere points reset density as well as
-thermodynamics; README explicitly exempts them from equilibrium.
+Standalone beta equilibrium searches electron fraction at fixed input
+density and requested temperature. Atmosphere points reset to a complete
+atmosphere state. The caller rechecks the residual above the atmosphere
+threshold before publication.
 
-## Mode Applicability
-
-| Applicability | Local surface |
-| --- | --- |
-| BetaEquilibrium | Standalone post-hydro operation with Ye/T storage and effective-bounds checks. |
-| Common | An external hydro producer must initialize density in HydroBase_Initial. |
-
-## Claim-Evidence
-
-| Claim ID | Claim | Status | Evidence | Typed locator |
-| --- | --- | --- | --- | --- |
-| `BETA-EQUILIBRIUM-01` | Beta scheduling declares Ye/T storage, rho reads, and five writes including rho. | declared | Named local source | `ccl:GRHayLID/schedule.ccl#schedule=GRHayLID_BetaEquilibrium` |
-| `BETA-EQUILIBRIUM-02` | The sentinel check precedes temperature-bound use, and the atmosphere branch resets rho. | visible-implementation | Named local source | `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_BetaEquilibrium` |
-| `BETA-EQUILIBRIUM-03` | The residual helper visibly computes mu_e-mu_n+mu_p from base-potential API outputs. | visible-implementation | Named local source | `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_beta_residual` |
-| `BETA-EQUILIBRIUM-04` | The local root helper scans effective Ye intervals, accepts tolerance-qualified nodes, and bisects sign changes. | visible-implementation | Named local source | `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_beta_root` |
-| `BETA-EQUILIBRIUM-05` | Chemical-potential interpolation and table conventions remain delegated. | out-of-scope | Named local source | `c:GRHayLID/src/BetaEquilibrium.c#call=ghl_tabulated_compute_P_eps_muhat_mue_mup_mun_from_T?function=GRHayLID_beta_residual` |
-| `BETA-EQUILIBRIUM-06` | Residual tolerance defaults to 1e-8 MeV and is required positive and finite locally. | declared | Named local source | `ccl:GRHayLID/param.ccl#parameter=beq_residual_tolerance` |
-
-## Details
+## Detail
 
 ### Preconditions and ordering
 
-ParamCheck requires Tabulated EOS and a non-none hydro producer. Beta requests
-Ye/T storage independently of their selectors and runs after HydroBase_Initial.
-The body checks storage and the -1 temperature sentinel before using temperature.
-It requires positive finite beq_temperature within effective T bounds and
-positive finite beq_residual_tolerance. Atmosphere metadata is checked against
-effective bounds before iteration.
+ParamCheck requires Tabulated EOS and a non-none hydro producer. The local
+`impose_beta_equilibrium` boolean selects this operation independently of local hydro
+setup.
+Evidence (scientific/interface requirement): `c:GRHayLID/src/ParamCheck.c#symbol=GRHayLID_ParamCheck`, `ccl:GRHayLID/param.ccl#parameter=impose_beta_equilibrium`
+
+The guarded shared storage block requests one timelevel each of `HydroBase::Y_e` and
+`HydroBase::temperature`, independently of their selectors. The separate
+`CCTK_INITIAL` routine after `HydroBase_Initial` and before `HydroBase_Prim2ConInitial`
+reads rho and declares writes to rho, press, eps, Ye, and temperature.
+Claim BETA-EQUILIBRIUM-01 · declared · schedule-intent · BetaEquilibrium
+Evidence (scientific/interface requirement): `ccl:GRHayLID/schedule.ccl#schedule=GRHayLID_BetaEquilibrium`, `ccl:GRHayLID/schedule.ccl#storage=HydroBase::Y_e`, `ccl:GRHayLID/schedule.ccl#storage=HydroBase::temperature`
+
+The caller checks active shared storage and rejects the unset
+`beq_temperature=-1` sentinel through `CHECK_PARAMETER`. It requires finite,
+positive temperature within `T_min <= beq_temperature <= T_max` and a finite,
+positive residual tolerance. It validates the atmosphere tuple against the
+effective table bounds.
+Claim BETA-EQUILIBRIUM-02 · visible-implementation · visible-call-order · BetaEquilibrium
+Evidence (descriptive behavior): `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_BetaEquilibrium`, `macro:GRHayLID/src/GRHayLID.h#name=CHECK_PARAMETER`, `ccl:GRHayLID/param.ccl#parameter=beq_temperature`
+
+The [declared controls](../integration/parameters-and-configurations.md#beta-and-entropy-controls)
+provide the sentinel and MeV tolerance default. Actual allocation and
+execution require configured evidence.
 
 ### Pointwise state construction
 
-A nonfinite input density is diagnosed. For rho<=1.01*rho_atm, the body
-sets density=rho_atm, Ye=Y_e_atm, T=T_atm and evaluates pressure/energy at
-that complete tuple. README declares this atmosphere branch exempt from
-beta equilibrium. Other points keep their density, use beq_temperature,
-and search Ye within effective bounds.
+The caller diagnoses nonfinite input density. At `rho <= 1.01*rho_atm` it resets
+density, electron fraction, and temperature to the atmosphere tuple and computes
+pressure and energy there. Above that threshold it retains input density, fixes
+temperature to `beq_temperature`, and varies Ye.
+Evidence (descriptive behavior): `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_BetaEquilibrium`
 
-The root helper starts at Y_e_min, scans table Ye nodes inside effective bounds
-and the upper effective endpoint, and accepts residual magnitude at or below
-tolerance. A sign change triggers at most 80 bisection iterations; no bracket,
-nonfinite output, failed API status, or unmet residual tolerance is diagnosed.
-The first root in increasing Ye is selected. The final residual is checked
-again before publication. Neither the cached density-root builder nor its
-minimum-Ye fallback is called. The residual arithmetic uses base potentials
-rather than munu; this is visible dataflow, not proof of table provenance.
+The README exempts atmosphere from beta equilibrium. See
+[Tabulated entropy](entropy-computation.md#tabulated-entropy-publication) for which
+state it preserves when beta is active.
+Evidence (descriptive behavior): `doc:GRHayLID/README#section=1. Purpose`
 
-The density/Ye/T limits agree with post-beta entropy, which rejects invalid
-states and does not clamp these fields. Beta does not write entropy or velocity.
-GID-0007/0008 record resolved ordering and description mismatches.
+The residual is `mu_e - mu_n + mu_p` from base chemical potentials. Lookup status and
+residual finiteness are checked locally.
+Claim BETA-EQUILIBRIUM-03, GRHAYLIB-CONTRACT-04 · visible-implementation · visible-dataflow · BetaEquilibrium
+Evidence (descriptive behavior): `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_beta_residual`
 
-## Caveats
+The local root helper scans from `Y_e_min` through admissible table nodes
+to `Y_e_max`. It accepts a qualifying endpoint before testing that interval
+for a sign change. For a sign change it bisects up to 80 times. The helper
+returns the first result that meets tolerance in this scan order and reports
+an error if the search fails.
+Claim BETA-EQUILIBRIUM-04 · visible-implementation · visible-dataflow · BetaEquilibrium
+Evidence (descriptive behavior): `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_beta_root`
 
-Storage and schedule declarations do not prove allocation or execution.
-Local guards and calls do not establish external error or interpolation
-semantics. No checked-in GRHayLID test/parfile/oracle validates this path.
+The caller requires positive selected density in `[rho_min, rho_max]`
+before root search. It validates the selected density, Ye, and temperature
+for finiteness and effective bounds, including positive temperature. The
+pressure and energy lookup must succeed and return finite values before
+writeback.
+Evidence (descriptive behavior): `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_BetaEquilibrium`, `c:GRHayLID/src/GRHayLID.h#symbol=GRHayLID_check_table_state`
+
+Above `1.01*rho_atm`, the caller recomputes the residual and rejects excess
+residual before writing rho, press, eps, Ye, and temperature. Entropy and
+velocity are outside these writes.
+Evidence (descriptive behavior): `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_BetaEquilibrium`
+
+The call in the residual helper delegates interpolation and potential conventions to
+the library. The
+[coverage proposals](../validation/coverage-gaps.md#ranked-evidence-proposals) identify
+the needed independent numerical evidence.
+Claim BETA-EQUILIBRIUM-05 · out-of-scope · external-behavior · BetaEquilibrium
+Evidence (descriptive behavior): `c:GRHayLID/src/BetaEquilibrium.c#call=ghl_tabulated_compute_P_eps_muhat_mue_mup_mun_from_T?function=GRHayLID_beta_residual`
 
 ## Sources
 
+- [README](../../../GRHayLID/README)
+- [param.ccl](../../../GRHayLID/param.ccl)
 - [schedule.ccl](../../../GRHayLID/schedule.ccl)
 - [BetaEquilibrium.c](../../../GRHayLID/src/BetaEquilibrium.c)
-- [param.ccl](../../../GRHayLID/param.ccl)
+- [GRHayLID.h](../../../GRHayLID/src/GRHayLID.h)
+- [ParamCheck.c](../../../GRHayLID/src/ParamCheck.c)
 
-## Related Pages
+## See Also
 
-- [Entropy Computation](entropy-computation.md)
-- [Schedule Lifecycle](../architecture/schedule-lifecycle.md)
-- [Parameters](../integration/parameters-and-configurations.md)
-- [GID-0007](../contradictions.md#gid-0007)
-- [GID-0008](../contradictions.md#gid-0008)
+- See also: [Entropy Computation](entropy-computation.md)
+- See also: [Schedule Lifecycle](../architecture/schedule-lifecycle.md)
+- See also: [Parameters](../integration/parameters-and-configurations.md)

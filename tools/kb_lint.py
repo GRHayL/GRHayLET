@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic IllinoisGRMHD knowledge-base checker."""
+"""Deterministic GRHayLET knowledge-base checker."""
 
 from __future__ import annotations
 
@@ -8,41 +8,34 @@ import re
 import subprocess
 import sys
 import unicodedata
-from collections import Counter, defaultdict, deque
-from datetime import date as calendar_date
+from collections import Counter, defaultdict
+from dataclasses import dataclass, replace
+from functools import lru_cache
+from html import unescape
+from html.entities import html5
+from html.parser import HTMLParser
+from itertools import accumulate
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from stat import S_ISDIR
+from string import punctuation
+from urllib.parse import unquote
+
 
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = ROOT / "AGENTS.md"
 WIKI = ROOT / "wiki"
-SOURCES = ROOT / "raw/SOURCES.md"
-CATALOG = WIKI / "catalog.md"
-GLOSSARY = WIKI / "glossary.md"
-SOURCE_MAP = WIKI / "source-map.md"
-CONTRADICTIONS = WIKI / "contradictions.md"
-ISOLATED_NAMESPACES = (WIKI / "grhaylhd", WIKI / "grhaylid")
-
 LEAF_SECTIONS = ["Summary", "Detail", "Sources", "See Also"]
 PAGE_STATUSES = {"confirmed", "provisional", "contested", "stale"}
-AUTHORITY_TIERS = {
-    "primary-code",
-    "primary-test",
-    "generated-evidence",
-    "primary-doc",
-    "background",
-}
-COVERAGE_STATES = {"unmapped", "partial", "complete"}
 GLOBAL_WIKI = {
     "SCHEMA.md",
     "catalog.md",
+    "computational-physics-language.md",
     "contradictions.md",
     "glossary.md",
     "source-map.md",
     "workflows.md",
     "lint/CHECKS.md",
 }
-SUPPORT_PAGES = {WIKI / path for path in GLOBAL_WIKI}
 BRANCH_CHILDREN = {
     "architecture": {
         "overview.md",
@@ -71,1145 +64,8 @@ BRANCH_CHILDREN = {
         "balsara-and-tov-cases.md",
     },
 }
-EXPECTED_WIKI = GLOBAL_WIKI | {
-    path
-    for branch, children in BRANCH_CHILDREN.items()
-    for path in ({f"{branch}/index.md"} | {f"{branch}/{child}" for child in children})
-}
-ROUTER_CHILDREN = {
-    "AGENTS.md": {f"wiki/{branch}/index.md" for branch in BRANCH_CHILDREN},
-    **{
-        f"wiki/{branch}/index.md": {
-            f"wiki/{branch}/{child}" for child in children
-        }
-        for branch, children in BRANCH_CHILDREN.items()
-    },
-}
-CATALOG_COLUMNS = [
-    "Page",
-    "Type",
-    "One-line answer",
-    "Route",
-    "Tags",
-    "Aliases / Query terms",
-    "Status",
-    "Last reconciled",
-]
-SOURCE_MAP_COLUMNS = [
-    "Source / aggregate",
-    "Authority tier",
-    "Dependency coverage",
-    "Dependent pages",
-    "Covered paths / stable locators",
-    "Known gaps",
-    "Last check",
-    "Next action",
-]
-CONTRADICTION_COLUMNS = [
-    "ID",
-    "Claim",
-    "Claim status",
-    "Source A",
-    "Source B",
-    "Authority decision",
-    "Affected pages",
-    "Page-status rationale",
-    "Owner/trigger",
-    "Resolution test",
-    "Opened",
-    "Resolved",
-    "Notes",
-]
-COMMISSIONED = {
-    "plan1.md",
-    "plan2.md",
-    "plan3.md",
-    "plan_synth.md",
-    "tasks1.md",
-    "tasks2.md",
-    "tasks3.md",
-    "tasks4.md",
-}
-LINK_RE = re.compile(r"(?<!!)\[([^\]\n]+)\]\(([^)\n]+)\)")
-SOURCE_PATH_RE = re.compile(
-    r"(?<![\w/.])(?:(?:\.\./)+|\./)?"
-    r"(?P<source>IllinoisGRMHD/[A-Za-z0-9_./*?+\[\]-]+)"
-)
-MANIFEST_ID_RE = re.compile(
-    r"(?<![\w-])(illinoisgrmhd-[a-z0-9]+(?:-[a-z0-9]+)*)(?![\w-])"
-)
-INLINE_LITERAL_RE = re.compile(r"`([^`\n]+)`")
-RETAINED_DATE_RE = re.compile(
-    r"\bLast (?:reconciled|checked|audited):[ \t]*([^ \t·.]*)"
-)
-FINGERPRINT_VALUE_RE = re.compile(
-    r"\b(?:sha-?\d+|md5|blake\w*|hash|digest)\b"
-    r"(?:\s*[:=]\s*|\s+)[`*_~]{0,3}(?:0x)?[0-9a-f]{8,}\b",
-    re.IGNORECASE,
-)
-
-
-def rel(path: Path) -> str:
-    """Return repository-relative POSIX path when possible."""
-    try:
-        return path.resolve().relative_to(ROOT).as_posix()
-    except ValueError:
-        return str(path)
-
-
-def inside(path: Path, parent: Path) -> bool:
-    """Return whether resolved path lies at or below parent."""
-    try:
-        path.resolve().relative_to(parent.resolve())
-    except ValueError:
-        return False
-    return True
-
-
-def in_isolated(path: Path) -> bool:
-    """Return whether path belongs to an additive evidence namespace."""
-    return any(inside(path, namespace) for namespace in ISOLATED_NAMESPACES)
-
-
-def fail(failures: list[str], path: Path, message: str, line: int | None = None) -> None:
-    """Append stable diagnostic."""
-    location = rel(path)
-    if line is not None:
-        location += f":{line}"
-    failures.append(f"{location}: {message}")
-
-
-def read(path: Path) -> str:
-    """Read UTF-8 text."""
-    return path.read_text(encoding="utf-8")
-
-
-def governed_files() -> list[Path]:
-    """Return governed text files."""
-    files = [AGENTS, SOURCES, Path(__file__).resolve()]
-    grhaylhd_sources = ROOT / "raw/grhaylhd/SOURCES.md"
-    if grhaylhd_sources.is_file():
-        files.append(grhaylhd_sources)
-    grhaylid_sources = ROOT / "raw/grhaylid/SOURCES.md"
-    if grhaylid_sources.is_file():
-        files.append(grhaylid_sources)
-    files.extend(sorted(WIKI.rglob("*.md")))
-    return sorted({path.resolve() for path in files})
-
-
-def wiki_pages() -> list[Path]:
-    """Return live wiki Markdown pages."""
-    return sorted(path.resolve() for path in WIKI.rglob("*.md"))
-
-
-def mask_code(text: str) -> str:
-    """Mask fenced code and HTML comments while preserving line count."""
-    def masked(value: str) -> str:
-        return "".join("\n" if char == "\n" else " " for char in value)
-
-    html_comment = re.compile(r"<!--.*?(?:-->|$)", re.DOTALL)
-    text = html_comment.sub(lambda match: masked(match.group(0)), text)
-
-    result: list[str] = []
-    fence_char: str | None = None
-    fence_length = 0
-    for line in text.splitlines(keepends=True):
-        content = line.rstrip("\r\n")
-        if fence_char is not None:
-            result.append(masked(line))
-            closer = re.fullmatch(
-                rf"[ ]{{0,3}}{re.escape(fence_char)}"
-                rf"{{{fence_length},}}[ \t]*",
-                content,
-            )
-            if closer is not None:
-                fence_char = None
-                fence_length = 0
-            continue
-
-        opener = re.match(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$", content)
-        if opener is not None:
-            marker, info = opener.groups()
-            if marker[0] != "`" or "`" not in info:
-                fence_char = marker[0]
-                fence_length = len(marker)
-                result.append(masked(line))
-                continue
-        result.append(line)
-    return "".join(result)
-
-
-def mask_inline_code(text: str) -> str:
-    """Mask inline-code spans while preserving offsets."""
-    pattern = re.compile(
-        r"(?<!`)(?P<ticks>`+)(?!`)(?P<body>.*?)(?<!`)(?P=ticks)(?!`)",
-        re.DOTALL,
-    )
-
-    def repl(match: re.Match[str]) -> str:
-        return "".join("\n" if char == "\n" else " " for char in match.group(0))
-
-    return pattern.sub(repl, text)
-
-
-def slug(title: str) -> str:
-    """Return GitHub-style heading slug sufficient for this KB."""
-    value = re.sub(r"[^\w\s-]", "", title.strip().lower())
-    return re.sub(r"\s+", "-", value)
-
-
-def anchors(path: Path) -> set[str]:
-    """Return Markdown heading anchors."""
-    values: set[str] = set()
-    counts: Counter[str] = Counter()
-    for line in mask_code(read(path)).splitlines():
-        match = re.match(r"^#{1,6}\s+(.+?)\s*$", line)
-        if not match:
-            continue
-        base = slug(re.sub(r"\s+#+\s*$", "", match.group(1)))
-        number = counts[base]
-        counts[base] += 1
-        values.add(base if number == 0 else f"{base}-{number}")
-    return values
-
-
-def resolve_link(source: Path, target: str) -> tuple[Path | None, str]:
-    """Resolve local Markdown link target and anchor."""
-    parsed = urlparse(target.strip())
-    if parsed.scheme in {"http", "https", "mailto", "tel"} or parsed.netloc:
-        return None, ""
-    raw_path = unquote(parsed.path)
-    anchor = unquote(parsed.fragment)
-    if not raw_path:
-        return source.resolve(), anchor
-    if raw_path.startswith("/"):
-        return (ROOT / raw_path.lstrip("/")).resolve(), anchor
-    return (source.parent / raw_path).resolve(), anchor
-
-
-def links(path: Path) -> list[tuple[int, str, str, Path | None, str]]:
-    """Return ordinary single-line Markdown links."""
-    text = mask_inline_code(mask_code(read(path)))
-    result = []
-    for match in LINK_RE.finditer(text):
-        target, anchor = resolve_link(path, match.group(2))
-        result.append(
-            (
-                text.count("\n", 0, match.start()) + 1,
-                match.group(1),
-                match.group(2),
-                target,
-                anchor,
-            )
-        )
-    return result
-
-
-def exact_link_match(cell: str) -> re.Match[str] | None:
-    """Return one ordinary Markdown link only when it fills the table cell."""
-    return LINK_RE.fullmatch(mask_inline_code(cell))
-
-
-def source_path_mentions(text: str) -> list[tuple[int, str]]:
-    """Return IllinoisGRMHD path/glob mentions independent of Markdown style."""
-    masked = mask_code(text)
-    return [
-        (
-            masked.count("\n", 0, match.start()) + 1,
-            match.group("source").rstrip(".,;:"),
-        )
-        for match in SOURCE_PATH_RE.finditer(masked)
-    ]
-
-
-def manifest_id_mentions(text: str) -> list[tuple[int, str]]:
-    """Return manifest-ID mentions independent of Markdown style."""
-    masked = mask_code(text)
-    return [
-        (masked.count("\n", 0, match.start()) + 1, match.group(1))
-        for match in MANIFEST_ID_RE.finditer(masked)
-    ]
-
-
-def inline_literals(text: str) -> list[tuple[int, str]]:
-    """Return inline-code literals outside fenced code and HTML comments."""
-    masked = mask_code(text)
-    return [
-        (masked.count("\n", 0, match.start()) + 1, match.group(1))
-        for match in INLINE_LITERAL_RE.finditer(masked)
-    ]
-
-
-def tables(path: Path) -> list[tuple[list[str], list[tuple[int, list[str]]]]]:
-    """Parse simple Markdown tables with a required delimiter row."""
-    result: list[tuple[list[str], list[tuple[int, list[str]]]]] = []
-    header: list[str] | None = None
-    rows: list[tuple[int, list[str]]] = []
-    separator_seen = False
-
-    for number, line in enumerate(mask_code(read(path)).splitlines(), start=1):
-        if not line.startswith("|"):
-            if header is not None and separator_seen:
-                result.append((header, rows))
-            header, rows, separator_seen = None, [], False
-            continue
-
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        is_separator = bool(cells) and all(
-            re.fullmatch(r":?-{3,}:?", cell) for cell in cells
-        )
-        if header is None:
-            header = cells
-        elif not separator_seen:
-            if is_separator and len(cells) == len(header):
-                separator_seen = True
-            else:
-                header, rows, separator_seen = None, [], False
-        elif not is_separator:
-            rows.append((number, cells))
-
-    if header is not None and separator_seen:
-        result.append((header, rows))
-    return result
-
-
-def table(path: Path, first_column: str) -> tuple[list[str], list[tuple[int, list[str]]]]:
-    """Return table with requested first-column label."""
-    for header, rows in tables(path):
-        if header and header[0] == first_column:
-            return header, rows
-    return [], []
-
-
-def named_section_table(
-    path: Path, heading: str, expected_header: list[str]
-) -> tuple[bool, list[tuple[int, list[str]]]]:
-    """Return one exact simple table from one uniquely named H2 section."""
-    lines = mask_code(read(path)).splitlines()
-    headings = [
-        index
-        for index, line in enumerate(lines)
-        if line == f"## {heading}"
-    ]
-    if len(headings) != 1:
-        return False, []
-    start = headings[0] + 1
-    end = next(
-        (
-            index
-            for index in range(start, len(lines))
-            if re.match(r"^##\s+", lines[index])
-        ),
-        len(lines),
-    )
-
-    def cells(line: str) -> list[str]:
-        if not line.startswith("|"):
-            return []
-        return [cell.strip() for cell in line.strip().strip("|").split("|")]
-
-    headers = [
-        index
-        for index in range(start, end)
-        if cells(lines[index]) == expected_header
-    ]
-    if len(headers) != 1 or headers[0] + 1 >= end:
-        return False, []
-    separator = cells(lines[headers[0] + 1])
-    if len(separator) != len(expected_header) or not all(
-        re.fullmatch(r":?-{3,}:?", cell) for cell in separator
-    ):
-        return False, []
-    rows: list[tuple[int, list[str]]] = []
-    for index in range(headers[0] + 2, end):
-        row = cells(lines[index])
-        if not row:
-            break
-        rows.append((index + 1, row))
-    return True, rows
-
-
-def valid_date(value: str, allow_na: bool = False) -> bool:
-    """Validate MM-DD-YYYY calendar date."""
-    if allow_na and value.lower() in {"n/a", "-"}:
-        return True
-    match = re.fullmatch(r"(\d{2})-(\d{2})-(\d{4})", value)
-    if not match:
-        return False
-    month, day, year = map(int, match.groups())
-    try:
-        calendar_date(year, month, day)
-    except ValueError:
-        return False
-    return True
-
-
-def page_metadata(path: Path) -> tuple[str | None, str | None]:
-    """Extract page status/date from first five lines."""
-    header = "\n".join(read(path).splitlines()[:5])
-    status = re.search(r"\bStatus:\s*(\w+)\b", header)
-    dated = re.search(r"\bLast (?:reconciled|checked|audited):\s*([^\s·]+)", header)
-    return (status.group(1).lower() if status else None, dated.group(1) if dated else None)
-
-
-def section(text: str, name: str) -> str:
-    """Return H2 section body."""
-    match = re.search(rf"^## {re.escape(name)}\s*$", text, re.MULTILINE)
-    if not match:
-        return ""
-    next_heading = re.search(r"^##\s+", text[match.end() :], re.MULTILINE)
-    end = match.end() + next_heading.start() if next_heading else len(text)
-    return text[match.end() : end].strip()
-
-
-def check_inventory(failures: list[str]) -> None:
-    """Check exact commissioned KB inventory."""
-    for path in (AGENTS, SOURCES, Path(__file__).resolve()):
-        if not path.is_file():
-            fail(failures, path, "required KB node missing")
-    live = {
-        path.relative_to(WIKI).as_posix()
-        for path in wiki_pages()
-        if not in_isolated(path)
-    }
-    for missing in sorted(EXPECTED_WIKI - live):
-        fail(failures, WIKI / missing, "required wiki page missing")
-    for extra in sorted(live - EXPECTED_WIKI):
-        fail(failures, WIKI / extra, "unexpected wiki page outside exact tree")
-    raw_files = {
-        path.relative_to(ROOT / "raw").as_posix()
-        for path in (ROOT / "raw").rglob("*")
-        if path.is_file()
-    }
-    for extra in sorted(
-        path for path in raw_files - {"SOURCES.md"}
-        if not path.startswith(("grhaylhd/", "grhaylid/"))
-    ):
-        fail(failures, ROOT / "raw" / extra, "unexpected file outside exact KB tree")
-
-
-def check_text(failures: list[str]) -> None:
-    """Check governed text hygiene and prohibited artifacts."""
-    for path in governed_files():
-        data = path.read_bytes()
-        if not data or not data.endswith(b"\n"):
-            fail(failures, path, "missing final newline")
-        text = data.decode("utf-8")
-        masked_lines = mask_code(text).splitlines()
-        for number, line in enumerate(text.splitlines(), start=1):
-            if re.search(r"[ \t]+$", line):
-                fail(failures, path, "trailing horizontal whitespace", number)
-            if path.suffix != ".md":
-                continue
-            masked_line = masked_lines[number - 1]
-            if re.search(r"\[\[[^\]]+\]\]", masked_line):
-                fail(failures, path, "Obsidian wikilink found", number)
-            if re.search(r"\b(?:TODO|TBD|PLACEHOLDER|XX-XX-XXXX)\b", line, re.IGNORECASE):
-                fail(failures, path, "unfilled template marker", number)
-            if re.search(r"\b\d{4}-\d{2}-\d{2}\b", line):
-                fail(failures, path, "YYYY-MM-DD date literal found", number)
-            for retained in RETAINED_DATE_RE.finditer(line):
-                if not valid_date(retained.group(1)):
-                    fail(
-                        failures,
-                        path,
-                        f"invalid retained date: {retained.group(1)!r}",
-                        number,
-                    )
-            for candidate in re.findall(r"\b\d{2}-\d{2}-\d{4}\b", line):
-                if not valid_date(candidate):
-                    fail(failures, path, f"invalid MM-DD-YYYY date: {candidate!r}", number)
-            if FINGERPRINT_VALUE_RE.search(line):
-                fail(failures, path, "stored source fingerprint found", number)
-            if re.search(r"\|\s*(?:Mtime|Hash|Digest)\s*\|", line, re.IGNORECASE):
-                fail(failures, path, "source fingerprint/modification-time column found", number)
-            if re.search(r"\b(?:mtime|modification[- ]time)\s*[:=]\s*\S+", line, re.IGNORECASE):
-                fail(failures, path, "stored source modification-time value found", number)
-    for base in (WIKI, ROOT / "raw"):
-        for path in sorted(base.rglob("*")):
-            if path.is_file() and path.suffix.lower() != ".md":
-                fail(failures, path, "non-Markdown artifact in KB tree")
-    for path in sorted(ROOT.glob("*.md")):
-        if path.name in {"AGENTS.md", "README.md", "CITATION.md"} | COMMISSIONED:
-            continue
-        stem = path.stem.casefold()
-        is_plan_or_task = bool(
-            re.fullmatch(r"(?:plan|tasks?)(?:\d+|[._-].*)?", stem)
-        )
-        is_other_maintenance = bool(
-            re.search(
-                r"(?:^|[_-])(?:audit|report|scan|rank|log)(?:[_.-]|$)",
-                path.name,
-                re.IGNORECASE,
-            )
-        )
-        if is_plan_or_task or is_other_maintenance:
-            fail(failures, path, "uncommissioned root maintenance artifact")
-
-
-def check_links(failures: list[str]) -> dict[Path, set[Path]]:
-    """Check local links and return wiki reachability graph."""
-    graph: dict[Path, set[Path]] = defaultdict(set)
-    anchor_cache: dict[Path, set[str]] = {}
-    for path in governed_files():
-        if path.suffix != ".md":
-            continue
-        for number, _, raw, target, anchor in links(path):
-            if target is None:
-                continue
-            if not inside(target, ROOT):
-                fail(failures, path, f"link target escapes repository: {raw}", number)
-                continue
-            if not target.exists():
-                fail(failures, path, f"link target missing: {raw}", number)
-                continue
-            if anchor:
-                if not target.is_file():
-                    fail(failures, path, f"link anchor target is not a file: {raw}", number)
-                else:
-                    anchor_cache.setdefault(target, anchors(target))
-                    if slug(anchor) not in anchor_cache[target]:
-                        fail(failures, path, f"link anchor missing: {raw}", number)
-                        continue
-            if target.is_file() and (target == AGENTS or inside(target, WIKI)):
-                graph[path.resolve()].add(target.resolve())
-            if target.name in COMMISSIONED:
-                fail(failures, path, f"coordination artifact enters KB routing: {target.name}", number)
-    return graph
-
-
-def check_routers(failures: list[str]) -> None:
-    """Check exact router shape and immediate-child edges."""
-    allowed_global = {path.resolve() for path in SUPPORT_PAGES} | {
-        AGENTS.resolve(), SOURCES.resolve()
-    }
-    for router_name, child_names in ROUTER_CHILDREN.items():
-        router = (ROOT / router_name).resolve()
-        if not router.exists():
-            continue
-        text = mask_code(read(router))
-        h1 = re.findall(r"^#\s+.+$", text, re.MULTILINE)
-        if len(h1) != 1:
-            fail(failures, router, "router must contain exactly one H1")
-        if router != AGENTS:
-            quote_lines = [line for line in text.splitlines() if line.startswith(">")]
-            if len(quote_lines) != 1:
-                fail(failures, router, "router must contain one-line blockquote")
-            header, _ = table(router, "Page")
-            if header != ["Page", "Go here when..."]:
-                fail(failures, router, "router lacks exact Page / Go here when... table")
-        if re.search(r"^## (?:Detail|Sources)\s*$", text, re.MULTILINE):
-            fail(failures, router, "router has Detail or Sources section")
-        child_paths = {(ROOT / child).resolve() for child in child_names}
-        targets = {
-            target
-            for _, _, _, target, _ in links(router)
-            if target is not None and inside(target, ROOT)
-        }
-        allowed_for_router = allowed_global | (
-            {
-                (GR_WIKI / item).resolve()
-                for item in GR_ROOT_ROUTES
-            } | {
-                (GID_WIKI / item).resolve()
-                for item in GID_ROOT_ROUTES
-            } | {GR_REGISTRY.resolve(), GID_REGISTRY.resolve()}
-            if router == AGENTS.resolve() else set()
-        )
-        for missing in sorted(child_paths - targets):
-            fail(failures, router, f"router missing immediate child: {rel(missing)}")
-        for target in sorted(targets):
-            if target not in child_paths and target not in allowed_for_router:
-                fail(failures, router, f"illegal router edge: {rel(target)}")
-
-
-def check_leaves(failures: list[str]) -> None:
-    """Check leaf header, section, parent, source, and neighbor contract."""
-    for path in wiki_pages():
-        if in_isolated(path):
-            continue
-        if path.name == "index.md" or path in {item.resolve() for item in SUPPORT_PAGES}:
-            continue
-        text = mask_code(read(path))
-        lines = text.splitlines()
-        h1_lines = [line for line in lines if re.fullmatch(r"#\s+.+", line)]
-        status_match = re.fullmatch(
-            r"> Status: (confirmed|provisional|contested|stale) · "
-            r"Last reconciled: (\d{2}-\d{2}-\d{4})",
-            lines[2] if len(lines) > 2 else "",
-        )
-        up_match = re.fullmatch(
-            r"> Up: \[[^\]\n]+\]\([^)\n]+\)",
-            lines[3] if len(lines) > 3 else "",
-        )
-        boundary_ok = (
-            len(lines) > 5
-            and len(h1_lines) == 1
-            and lines[0] == h1_lines[0]
-            and lines[1] == ""
-            and lines[4] == ""
-            and lines[5] == "## Summary"
-        )
-        if not boundary_ok:
-            fail(
-                failures,
-                path,
-                "leaf must begin H1, blank, Status, Up, blank, then immediate Summary",
-            )
-        if status_match is None or not valid_date(status_match.group(2)):
-            fail(failures, path, "leaf line 3 must be exact Status/date header")
-        if up_match is None:
-            fail(failures, path, "leaf line 4 must be exact Up header")
-        quote_lines = lines[2:4]
-        headings = [match.group(1).strip() for match in re.finditer(r"^##\s+(.+?)\s*$", text, re.MULTILINE)]
-        if headings != LEAF_SECTIONS:
-            fail(failures, path, "leaf H2 sections must be exactly Summary, Detail, Sources, See Also")
-        for name in LEAF_SECTIONS:
-            if not section(text, name):
-                fail(failures, path, f"leaf has empty {name}")
-        parent = (path.parent / "index.md").resolve()
-        up_targets: list[Path] = []
-        for line in quote_lines:
-            if line.startswith("> Up:"):
-                for match in LINK_RE.finditer(line):
-                    target, _ = resolve_link(path, match.group(2))
-                    if target is not None:
-                        up_targets.append(target)
-        if up_targets != [parent]:
-            fail(failures, path, f"leaf Up link must resolve to {rel(parent)}")
-        see_also = section(text, "See Also")
-        see_targets = {
-            target
-            for match in LINK_RE.finditer(see_also)
-            for target, _ in [resolve_link(path, match.group(2))]
-            if target is not None and inside(target, WIKI)
-        }
-        if parent not in see_targets:
-            fail(failures, path, "leaf See Also lacks parent router")
-        live = set(wiki_pages())
-        typed_targets: set[Path] = set()
-        typed_prefix = re.compile(
-            r"^-\s+(?:Depends on|Implements|Example|Contrasts with|See also):\s+",
-            re.IGNORECASE,
-        )
-        for line in see_also.splitlines():
-            prefix = typed_prefix.match(line)
-            if prefix is None:
-                continue
-            for match in LINK_RE.finditer(line[prefix.end() :]):
-                target, _ = resolve_link(path, match.group(2))
-                if target in live and target not in {path.resolve(), parent}:
-                    typed_targets.add(target)
-        if not typed_targets:
-            fail(failures, path, "leaf See Also lacks typed neighboring wiki page")
-
-
-def parse_manifest(failures: list[str]) -> tuple[dict[str, str], set[str]]:
-    """Parse manifest, validate patterns, and return ID/pattern plus covered files."""
-    header, rows = table(SOURCES, "Source")
-    expected = ["Source", "Provenance", "Status", "Ingest"]
-    if header != expected:
-        fail(failures, SOURCES, "manifest columns do not match schema")
-        return {}, set()
-    identifiers: dict[str, str] = {}
-    provenances: set[str] = set()
-    covered: set[str] = set()
-    for number, row in rows:
-        if len(row) != 4:
-            fail(failures, SOURCES, "manifest row has wrong field count", number)
-            continue
-        if any(not cell for cell in row):
-            fail(failures, SOURCES, "manifest row contains empty cell", number)
-            continue
-        source_match = re.fullmatch(r"`([^`\n]+)`", row[0])
-        provenance_match = re.fullmatch(r"`([^`\n]+)`", row[1])
-        if not source_match or not provenance_match or row[1].count("`") != 2:
-            fail(failures, SOURCES, "manifest Source/Provenance must each contain one literal", number)
-            continue
-        identifier, pattern = source_match.group(1), provenance_match.group(1)
-        if identifier in identifiers:
-            fail(failures, SOURCES, f"duplicate manifest source ID: {identifier}", number)
-        if pattern in provenances:
-            fail(failures, SOURCES, f"duplicate manifest provenance: {pattern}", number)
-        identifiers[identifier] = pattern
-        provenances.add(pattern)
-        if row[2] not in {"living", "frozen"}:
-            fail(failures, SOURCES, f"invalid manifest Status: {row[2]!r}", number)
-        if row[3] not in {"registered", "partial", "ingested"}:
-            fail(failures, SOURCES, f"invalid manifest Ingest: {row[3]!r}", number)
-        components = pattern.split("/")
-        invalid = (
-            not pattern
-            or "\\" in pattern
-            or pattern.startswith("/")
-            or bool(urlparse(pattern).scheme)
-            or any(component in {"", ".", ".."} for component in components)
-            or components[0] != "IllinoisGRMHD"
-            or any("**" in component and component != "**" for component in components)
-        )
-        if invalid:
-            fail(failures, SOURCES, f"invalid manifest provenance: {pattern}", number)
-            continue
-        try:
-            matches = sorted(ROOT.glob(pattern), key=lambda item: item.as_posix())
-        except (OSError, RuntimeError, ValueError, NotImplementedError) as error:
-            fail(failures, SOURCES, f"invalid manifest provenance: {pattern}: {error}", number)
-            continue
-        if not matches:
-            fail(failures, SOURCES, f"manifest pattern unmatched: {pattern}", number)
-            continue
-        files = [item for item in matches if item.is_file()]
-        if not files:
-            fail(failures, SOURCES, f"manifest pattern matches directories only: {pattern}", number)
-            continue
-        for item in files:
-            if not inside(item, ROOT) or not inside(item, ROOT / "IllinoisGRMHD"):
-                fail(failures, SOURCES, f"manifest match escapes IllinoisGRMHD: {rel(item)}", number)
-                continue
-            covered.add(rel(item))
-    command = subprocess.run(
-        ["git", "-C", str(ROOT), "ls-files", "--", "IllinoisGRMHD"],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    if command.returncode != 0:
-        fail(failures, ROOT / ".git", f"git ls-files failed: {command.stderr.strip()}")
-        tracked_files: set[str] = set()
-    else:
-        tracked_files = set(filter(None, command.stdout.splitlines()))
-        for tracked in sorted(tracked_files):
-            if tracked not in covered:
-                fail(failures, ROOT / tracked, "tracked IllinoisGRMHD file is uncovered")
-    return identifiers, covered & tracked_files
-
-
-def source_section_for(path: Path) -> str:
-    """Return original Sources body."""
-    return section(mask_code(read(path)), "Sources")
-
-
-def literal_local_target(source: Path, literal: str) -> Path | None:
-    """Resolve an existing path-like inline literal using KB path conventions."""
-    candidate = literal.split("::", 1)[0].strip().rstrip(".,;:")
-    if "/" not in candidate:
-        return None
-    if candidate.startswith("IllinoisGRMHD/"):
-        target = ROOT / candidate
-    elif candidate.startswith("/"):
-        target = Path(candidate)
-    elif candidate.startswith("."):
-        target = source.parent / candidate
-    else:
-        target = ROOT / candidate
-    try:
-        resolved = target.resolve()
-        return resolved if resolved.exists() else None
-    except (OSError, RuntimeError, ValueError):
-        return None
-
-
-def registered_source_mention(candidate: str, covered: set[str]) -> bool:
-    """Return whether a path/glob mention reaches tracked manifest coverage."""
-    if any(char in candidate for char in "*?["):
-        try:
-            return any(
-                rel(item) in covered
-                for item in ROOT.glob(candidate)
-                if item.is_file()
-            )
-        except (OSError, RuntimeError, ValueError, NotImplementedError):
-            return False
-    return candidate in covered or any(
-        item.startswith(candidate.rstrip("/") + "/") for item in covered
-    )
-
-
-def check_source_citations(
-    failures: list[str], identifiers: dict[str, str], covered: set[str]
-) -> None:
-    """Check all leaf local citations stay in scope and Sources has evidence."""
-    allowed_support = {AGENTS.resolve(), SOURCES.resolve(), Path(__file__).resolve()}
-    for path in wiki_pages():
-        if in_isolated(path):
-            continue
-        if path.name == "index.md" or path in {item.resolve() for item in SUPPORT_PAGES}:
-            continue
-
-        text = read(path)
-        for number, identifier in manifest_id_mentions(text):
-            if identifier not in identifiers:
-                fail(
-                    failures,
-                    path,
-                    f"unknown manifest source ID: {identifier}",
-                    number,
-                )
-
-        for number, _, raw, target, _ in links(path):
-            if target is None or inside(target, WIKI):
-                continue
-            if target in allowed_support:
-                continue
-            if not inside(target, ROOT / "IllinoisGRMHD"):
-                fail(failures, path, f"local citation outside IllinoisGRMHD: {raw}", number)
-
-        for number, literal in inline_literals(text):
-            target = literal_local_target(path, literal)
-            if target is None or inside(target, WIKI) or target in allowed_support:
-                continue
-            if not inside(target, ROOT / "IllinoisGRMHD"):
-                fail(
-                    failures,
-                    path,
-                    f"local literal citation outside IllinoisGRMHD: {literal}",
-                    number,
-                )
-
-        body = source_section_for(path)
-        evidence = False
-        for match in LINK_RE.finditer(body):
-            parsed = urlparse(match.group(2))
-            if parsed.scheme in {"http", "https"}:
-                continue
-            target, _ = resolve_link(path, match.group(2))
-            if target is None:
-                continue
-            if not inside(target, ROOT / "IllinoisGRMHD"):
-                fail(failures, path, f"source outside IllinoisGRMHD: {match.group(2)}")
-                continue
-            literal = rel(target)
-            registered = literal in covered or (
-                target.is_dir() and any(item.startswith(literal.rstrip("/") + "/") for item in covered)
-            )
-            if not registered:
-                fail(failures, path, f"source is not registered: {literal}")
-            else:
-                evidence = True
-        for _, candidate in source_path_mentions(body):
-            if registered_source_mention(candidate, covered):
-                evidence = True
-            else:
-                fail(failures, path, f"source is not registered: {candidate}")
-        for _, identifier in manifest_id_mentions(body):
-            if identifier in identifiers:
-                evidence = True
-        if not evidence:
-            fail(failures, path, "leaf Sources has no registered IllinoisGRMHD evidence")
-
-
-def check_reachability(failures: list[str], graph: dict[Path, set[Path]]) -> None:
-    """Check every wiki page is reachable from root."""
-    reached: set[Path] = set()
-    queue = deque([AGENTS.resolve()])
-    while queue:
-        current = queue.popleft()
-        if current in reached:
-            continue
-        reached.add(current)
-        queue.extend(sorted(graph.get(current, set()) - reached))
-    for path in wiki_pages():
-        if in_isolated(path):
-            continue
-        if path not in reached:
-            fail(failures, path, "wiki page not reachable from AGENTS.md")
-
-
-def check_catalog(failures: list[str]) -> None:
-    """Check catalog exact live set and page metadata agreement."""
-    header, rows = table(CATALOG, "Page")
-    if header != CATALOG_COLUMNS:
-        fail(failures, CATALOG, "catalog columns do not match schema")
-        return
-    seen: list[tuple[Path, int, list[str]]] = []
-    for number, row in rows:
-        if len(row) != len(header):
-            fail(failures, CATALOG, "catalog row has wrong field count", number)
-            continue
-        matches = list(LINK_RE.finditer(row[0]))
-        if len(matches) != 1:
-            fail(failures, CATALOG, "catalog Page cell must contain one link", number)
-            continue
-        target, _ = resolve_link(CATALOG, matches[0].group(2))
-        if target is None or not inside(target, WIKI):
-            fail(failures, CATALOG, "catalog Page target is outside wiki", number)
-            continue
-        seen.append((target, number, row))
-    counts = Counter(target for target, _, _ in seen)
-    live = {path for path in wiki_pages() if not in_isolated(path)}
-    for path in sorted(live):
-        if counts[path] == 0:
-            fail(failures, CATALOG, f"missing wiki page: {rel(path)}")
-        elif counts[path] > 1:
-            fail(failures, CATALOG, f"duplicate wiki page: {rel(path)}")
-    for target, number, row in seen:
-        if target not in live:
-            fail(failures, CATALOG, f"catalog target is not a live wiki page: {rel(target)}", number)
-            continue
-        if target.name == "index.md":
-            expected_type, expected_status, expected_date = "router", "router", "n/a"
-        else:
-            expected_type = "leaf" if target not in {item.resolve() for item in SUPPORT_PAGES} else "governance"
-            expected_status, expected_date = page_metadata(target)
-        if row[1].lower() != expected_type:
-            fail(failures, CATALOG, f"catalog type disagrees with {rel(target)}", number)
-        if row[6].lower() != expected_status:
-            fail(failures, CATALOG, f"catalog status disagrees with {rel(target)}", number)
-        if row[7].lower() != str(expected_date).lower():
-            fail(failures, CATALOG, f"catalog date disagrees with {rel(target)}", number)
-
-
-def direct_source_dependents(
-    identifiers: dict[str, str], covered: set[str]
-) -> dict[str, set[Path]]:
-    """Map IDs to pages directly citing validated, tracked manifest files."""
-    glob_errors = (OSError, RuntimeError, ValueError, NotImplementedError)
-    covered_paths = {(ROOT / item).resolve() for item in covered}
-
-    def validated_expansion(pattern: str) -> set[Path]:
-        try:
-            return {
-                item.resolve()
-                for item in ROOT.glob(pattern)
-                if item.is_file() and item.resolve() in covered_paths
-            }
-        except glob_errors:
-            return set()
-
-    def covered_targets(target: Path) -> set[Path]:
-        try:
-            resolved = target.resolve()
-            if resolved in covered_paths:
-                return {resolved}
-            if target.is_dir():
-                return {item for item in covered_paths if inside(item, resolved)}
-        except glob_errors:
-            pass
-        return set()
-
-    source_files = {
-        identifier: validated_expansion(pattern)
-        for identifier, pattern in identifiers.items()
-    }
-    expected = {identifier: set() for identifier in identifiers}
-    support = {item.resolve() for item in SUPPORT_PAGES}
-
-    for path in wiki_pages():
-        if in_isolated(path):
-            continue
-        if path.name == "index.md" or (path in support and path != CONTRADICTIONS.resolve()):
-            continue
-        cited: set[Path] = set()
-        for _, _, _, target, _ in links(path):
-            if target is None or not inside(target, ROOT / "IllinoisGRMHD"):
-                continue
-            cited.update(covered_targets(target))
-
-        text = read(path)
-        for _, identifier in manifest_id_mentions(text):
-            if identifier in source_files and source_files[identifier]:
-                expected[identifier].add(path)
-
-        for _, candidate in source_path_mentions(text):
-            try:
-                matches = (
-                    ROOT.glob(candidate)
-                    if any(char in candidate for char in "*?[")
-                    else [ROOT / candidate]
-                )
-                for item in matches:
-                    cited.update(covered_targets(item))
-            except glob_errors:
-                continue
-
-        for identifier, files in source_files.items():
-            if files & cited:
-                expected[identifier].add(path)
-    return expected
-
-
-def check_source_map(
-    failures: list[str], identifiers: dict[str, str], covered: set[str]
-) -> None:
-    """Check source-map identity, vocabulary, target, and coverage contract."""
-    header, rows = table(SOURCE_MAP, "Source / aggregate")
-    if header != SOURCE_MAP_COLUMNS:
-        fail(failures, SOURCE_MAP, "source-map columns do not match schema")
-        return
-    prose = read(SOURCE_MAP)
-    if re.search(r"\b(?:registered|ingested)\b", prose, re.IGNORECASE) or any(
-        cell.lower() == "ingest" for cell in header
-    ):
-        fail(failures, SOURCE_MAP, "source map contains ingest-state vocabulary")
-    expected_dependents = direct_source_dependents(identifiers, covered)
-    seen: Counter[str] = Counter()
-    live = set(wiki_pages())
-    for number, row in rows:
-        if len(row) != len(header):
-            fail(failures, SOURCE_MAP, "source-map row has wrong field count", number)
-            continue
-        match = re.fullmatch(r"`([^`\n]+)`", row[0])
-        if not match:
-            fail(failures, SOURCE_MAP, "source-map source cell must contain one literal", number)
-            continue
-        identifier = match.group(1)
-        seen[identifier] += 1
-        if identifier not in identifiers:
-            fail(failures, SOURCE_MAP, f"source map has unknown manifest ID: {identifier}", number)
-        tiers = {value.strip() for value in row[1].split(";")}
-        if not tiers or not tiers <= AUTHORITY_TIERS:
-            fail(failures, SOURCE_MAP, "invalid source authority tier", number)
-        coverage = row[2].lower()
-        if coverage not in COVERAGE_STATES:
-            fail(failures, SOURCE_MAP, f"invalid dependency coverage: {row[2]!r}", number)
-        dependent_targets: set[Path] = set()
-        for link in LINK_RE.finditer(row[3]):
-            target, _ = resolve_link(SOURCE_MAP, link.group(2))
-            if target is None or target not in live:
-                fail(failures, SOURCE_MAP, "source-map dependent target is not live wiki page", number)
-            else:
-                dependent_targets.add(target)
-        if coverage == "complete" and not dependent_targets:
-            fail(failures, SOURCE_MAP, "complete source-map row lacks valid dependent pages", number)
-        if coverage == "complete":
-            for missing in sorted(expected_dependents.get(identifier, set()) - dependent_targets):
-                fail(
-                    failures,
-                    SOURCE_MAP,
-                    f"complete source-map row misses direct dependent: {rel(missing)}",
-                    number,
-                )
-        if not valid_date(row[6]):
-            fail(failures, SOURCE_MAP, f"invalid source-map Last check: {row[6]!r}", number)
-    for identifier in sorted(identifiers):
-        if seen[identifier] == 0:
-            fail(failures, SOURCE_MAP, f"source map missing manifest ID: {identifier}")
-        elif seen[identifier] > 1:
-            fail(failures, SOURCE_MAP, f"source map duplicates manifest ID: {identifier}")
-
-
-def check_glossary(failures: list[str]) -> None:
-    """Check one unique live owner per glossary term."""
-    header, rows = table(GLOSSARY, "Term")
-    if header != ["Term", "Routing meaning", "Owner"]:
-        fail(failures, GLOSSARY, "glossary columns do not match schema")
-        return
-    terms: Counter[str] = Counter()
-    live = set(wiki_pages())
-    for number, row in rows:
-        if len(row) != 3:
-            fail(failures, GLOSSARY, "glossary row has wrong field count", number)
-            continue
-        terms[row[0].casefold()] += 1
-        owner_links = list(LINK_RE.finditer(row[2]))
-        if len(owner_links) != 1:
-            fail(failures, GLOSSARY, "glossary Owner must contain exactly one link", number)
-            continue
-        target, _ = resolve_link(GLOSSARY, owner_links[0].group(2))
-        if target not in live:
-            fail(failures, GLOSSARY, "glossary Owner is not a live wiki page", number)
-    for term, count in sorted(terms.items()):
-        if count > 1:
-            fail(failures, GLOSSARY, f"duplicate glossary term: {term}")
-
-
-def affected_pages(cell: str) -> set[str]:
-    """Return affected wiki page paths from contradiction cell."""
-    result = set()
-    for match in LINK_RE.finditer(cell):
-        target, _ = resolve_link(CONTRADICTIONS, match.group(2))
-        if target is not None and inside(target, WIKI):
-            result.add(rel(target))
-    return result
-
-
-def check_contradictions(failures: list[str]) -> None:
-    """Check contradiction rows and reciprocal page markers."""
-    header, rows = table(CONTRADICTIONS, "ID")
-    if header != CONTRADICTION_COLUMNS:
-        fail(failures, CONTRADICTIONS, "contradiction table columns do not match schema")
-        return
-    active: dict[str, tuple[str, set[str]]] = {}
-    identifiers: Counter[str] = Counter()
-    for number, row in rows:
-        if len(row) != len(header):
-            fail(failures, CONTRADICTIONS, "contradiction row has wrong field count", number)
-            continue
-        identifier = row[0].strip("` ")
-        identifiers[identifier] += 1
-        if not re.fullmatch(r"CONTR-\d{4}", identifier):
-            fail(failures, CONTRADICTIONS, f"malformed contradiction ID: {identifier!r}", number)
-            continue
-        status = row[2].lower()
-        if status not in {"contested", "stale", "resolved"}:
-            fail(failures, CONTRADICTIONS, f"invalid Claim status: {status!r}", number)
-        for index, name in enumerate(CONTRADICTION_COLUMNS):
-            if name != "Resolved" and not row[index]:
-                fail(failures, CONTRADICTIONS, f"empty contradiction field: {name}", number)
-        if not valid_date(row[10]):
-            fail(failures, CONTRADICTIONS, f"invalid Opened date: {row[10]!r}", number)
-        if status == "resolved":
-            if not valid_date(row[11]):
-                fail(failures, CONTRADICTIONS, "resolved contradiction lacks date", number)
-        elif row[11] not in {"-", "n/a"}:
-            fail(failures, CONTRADICTIONS, "active contradiction Resolved must be '-' or 'n/a'", number)
-        affected = affected_pages(row[6])
-        if not affected:
-            fail(failures, CONTRADICTIONS, "Affected pages has no wiki links", number)
-        if status in {"contested", "stale"}:
-            active[identifier] = (status, affected)
-    for identifier, count in identifiers.items():
-        if count > 1:
-            fail(failures, CONTRADICTIONS, f"duplicate contradiction ID: {identifier}")
-    marker_re = re.compile(
-        r"Claim status:\s*(contested|stale);\s*contradiction:\s*(CONTR-\d{4})[.]",
-        re.IGNORECASE,
-    )
-    found: dict[str, set[str]] = defaultdict(set)
-    for path in wiki_pages():
-        if in_isolated(path):
-            continue
-        if path.name == "index.md" or path in {item.resolve() for item in SUPPORT_PAGES}:
-            continue
-        text = mask_code(read(path))
-        for marker in marker_re.finditer(text):
-            status, identifier = marker.group(1).lower(), marker.group(2)
-            found[identifier].add(rel(path))
-            if identifier not in active:
-                fail(failures, path, f"marker references missing/resolved contradiction: {identifier}")
-                continue
-            if status != active[identifier][0]:
-                fail(failures, path, f"marker status disagrees with {identifier}")
-            backlink = any(
-                target == CONTRADICTIONS.resolve() and slug(anchor) == identifier.lower()
-                for _, _, _, target, anchor in links(path)
-            )
-            if not backlink:
-                fail(failures, path, f"marker lacks backlink for {identifier}")
-    for identifier, (_, expected) in active.items():
-        for missing in sorted(expected - found.get(identifier, set())):
-            fail(failures, ROOT / missing, f"missing active marker for {identifier}")
-        for extra in sorted(found.get(identifier, set()) - expected):
-            fail(failures, ROOT / extra, f"marker page absent from Affected pages for {identifier}")
-
-
-# Additive GRHayLHD profile. Keep constants and parsing isolated so Illinois
-# checks above retain their established behavior.
-GR_ROOT = ROOT / "GRHayLHD"
-GR_WIKI = WIKI / "grhaylhd"
-GR_REGISTRY = ROOT / "raw/grhaylhd/SOURCES.md"
-GR_CATALOG = GR_WIKI / "catalog.md"
-GR_GLOSSARY = GR_WIKI / "glossary.md"
-GR_SOURCE_MAP = GR_WIKI / "source-map.md"
-GR_ISSUES = GR_WIKI / "contradictions.md"
-GR_SCHEMA = GR_WIKI / "SCHEMA.md"
-GR_FOUNDATION = {
-    "SCHEMA.md",
-    "lint/CHECKS.md",
-    "catalog.md",
-    "source-map.md",
-}
-GR_TARGET = GR_FOUNDATION | {
+GR_TARGET = {
+    "SCHEMA.md", "lint/CHECKS.md", "catalog.md", "source-map.md",
     "index.md",
     "glossary.md",
     "workflows.md",
@@ -1234,31 +90,18 @@ GR_TARGET = GR_FOUNDATION | {
     "validation/test-inventory-and-oracles.md",
     "validation/coverage-gaps.md",
 }
-GR_ROOT_ROUTES = {
-    "index.md",
-    "architecture/index.md",
-    "evolution/index.md",
-    "integration/index.md",
-    "validation/index.md",
-    "SCHEMA.md",
-    "catalog.md",
-    "glossary.md",
-    "workflows.md",
-    "source-map.md",
-    "contradictions.md",
-    "lint/CHECKS.md",
+GID_TARGET = {
+    "SCHEMA.md", "lint/CHECKS.md", "catalog.md", "source-map.md",
+    "index.md", "glossary.md", "workflows.md", "contradictions.md",
+    "architecture/index.md", "architecture/purpose-and-build-surface.md",
+    "architecture/schedule-lifecycle.md", "initial-data/index.md",
+    "initial-data/one-d-tests-hydro.md", "initial-data/one-d-tests-magnetic.md",
+    "initial-data/isotropic-gas.md", "initial-data/constant-density-sphere.md",
+    "initial-data/beta-equilibrium.md", "initial-data/entropy-computation.md",
+    "integration/index.md", "integration/hydrobase-keyword-extensions.md",
+    "integration/grhaylib-contract.md", "integration/parameters-and-configurations.md",
+    "validation/index.md", "validation/coverage-gaps.md",
 }
-GR_LEAF_SECTIONS = [
-    "Scope and Non-Scope",
-    "Summary",
-    "Variant Applicability",
-    "Claim-Evidence",
-    "Details",
-    "Caveats",
-    "Sources",
-    "Related Pages",
-]
-GR_PAGE_STATUSES = {"draft", "reviewed", "router"}
 GR_CLAIM_STATUSES = {
     "declared",
     "visible-implementation",
@@ -1288,137 +131,6 @@ GR_APPLICABILITY = {
     "Tabulated",
     "Tabulated+Entropy",
 }
-GR_ISSUE_KINDS = {
-    "contradiction",
-    "mismatch",
-    "hazard",
-    "lifecycle-ambiguity",
-    "provenance-ambiguity",
-}
-GR_ISSUE_STATUSES = {"open", "accepted", "resolved"}
-GR_CATALOG_COLUMNS = [
-    "Page ID",
-    "Page",
-    "Type",
-    "Status",
-    "Review date",
-    "Aliases / query terms",
-]
-GR_REGISTRY_COLUMNS = [
-    "Source ID",
-    "Provenance",
-    "Provenance class",
-    "Lifecycle",
-    "Ingest",
-    "Family",
-]
-GR_PROVENANCE_CLASSES = {
-    "narrative",
-    "declaration",
-    "build input",
-    "implementation",
-    "shipped configuration",
-    "authored test input",
-    "checked-in companion configuration",
-    "test declaration",
-    "checked-in numeric observation",
-}
-GR_EDGE_COLUMNS = [
-    "Source ID",
-    "Page ID",
-    "Claim kind",
-    "Typed locator",
-    "Claim status",
-    "Next action",
-]
-GR_ISSUE_COLUMNS = [
-    "ID",
-    "Kind",
-    "Status",
-    "Claim / ambiguity",
-    "Locator A",
-    "Locator B",
-    "Affected Page IDs",
-    "Safe wording",
-    "Impact",
-    "Owner / trigger",
-    "Resolution test",
-    "Resolution locator",
-    "Opened",
-    "Resolved",
-]
-
-# Active-profile knobs used by the shared GRHayL* checker. Defaults preserve
-# the established GRHayLHD diagnostics and grammar byte-for-byte.
-GR_CHECK_PREFIX = "GRH"
-GR_PAGE_PREFIX = "grhaylhd"
-GR_TREE_NAME = "GRHayLHD"
-GR_SOURCE_ID_PATTERN = r"grhaylhd-[a-z0-9-]+"
-GR_ISSUE_ID_PATTERN = r"GRH-\d{4}"
-GR_LOCATOR_TYPES = ("doc", "ccl", "build", "c", "macro", "par", "test", "oracle")
-GR_LOCATOR_ADMITTED = {
-    "doc": {"section"},
-    "ccl": {"group", "parameter", "schedule", "storage", "implementation", "requirement"},
-    "build": {"field"},
-    "c": {"symbol", "call"},
-    "macro": {"name", "include"},
-    "par": {"parameter", "file"},
-    "test": {"case"},
-    "oracle": {"dataset", "file"},
-}
-GR_LOCATOR_QUERIES = {
-    ("doc", "section"): {"occurrence"},
-    ("ccl", "group"): {"occurrence"},
-    ("ccl", "parameter"): {"occurrence"},
-    ("ccl", "schedule"): {"context", "occurrence"},
-    ("ccl", "storage"): {"occurrence"},
-    ("ccl", "implementation"): {"occurrence"},
-    ("ccl", "requirement"): {"occurrence"},
-    ("build", "field"): {"occurrence"},
-    ("c", "symbol"): set(),
-    ("c", "call"): {"function"},
-    ("macro", "name"): set(),
-    ("macro", "include"): set(),
-    ("par", "parameter"): {"occurrence"},
-    ("par", "file"): set(),
-    ("test", "case"): {"occurrence"},
-    ("oracle", "dataset"): set(),
-    ("oracle", "file"): set(),
-}
-GR_PARAMETER_REFERENCE_PATTERN = r"USES\s+(?:KEYWORD|CCTK_\w+)"
-GR_FORBID_MAGNETIC_NAMES = True
-GR_ROOT_INDEX_CHILDREN = {
-    "architecture/index.md", "evolution/index.md", "integration/index.md",
-    "validation/index.md", "SCHEMA.md", "catalog.md", "glossary.md",
-    "workflows.md", "source-map.md", "contradictions.md", "lint/CHECKS.md",
-}
-GR_APPLICABILITY_LABEL = "variant"
-
-GID_ROOT = ROOT / "GRHayLID"
-GID_WIKI = WIKI / "grhaylid"
-GID_REGISTRY = ROOT / "raw/grhaylid/SOURCES.md"
-GID_FOUNDATION = {"SCHEMA.md", "lint/CHECKS.md", "catalog.md", "source-map.md"}
-GID_TARGET = GID_FOUNDATION | {
-    "index.md", "glossary.md", "workflows.md", "contradictions.md",
-    "architecture/index.md", "architecture/purpose-and-build-surface.md",
-    "architecture/schedule-lifecycle.md", "initial-data/index.md",
-    "initial-data/one-d-tests-hydro.md", "initial-data/one-d-tests-magnetic.md",
-    "initial-data/isotropic-gas.md", "initial-data/constant-density-sphere.md",
-    "initial-data/beta-equilibrium.md", "initial-data/entropy-computation.md",
-    "integration/index.md", "integration/hydrobase-keyword-extensions.md",
-    "integration/grhaylib-contract.md", "integration/parameters-and-configurations.md",
-    "validation/index.md", "validation/coverage-gaps.md",
-}
-GID_ROOT_ROUTES = {
-    "index.md", "architecture/index.md", "initial-data/index.md",
-    "integration/index.md", "validation/index.md", "SCHEMA.md", "catalog.md",
-    "glossary.md", "workflows.md", "source-map.md", "contradictions.md",
-    "lint/CHECKS.md",
-}
-GID_LEAF_SECTIONS = [
-    "Scope and Non-Scope", "Summary", "Mode Applicability", "Claim-Evidence",
-    "Details", "Caveats", "Sources", "Related Pages",
-]
 GID_CLAIM_STATUSES = {
     "declared", "visible-implementation", "unresolved", "coverage-gap",
     "out-of-scope",
@@ -1433,261 +145,1082 @@ GID_APPLICABILITY = {
     "ConstantDensitySphere", "BetaEquilibrium", "Entropy/Hybrid",
     "Entropy/Tabulated",
 }
-GID_PROVENANCE_CLASSES = {"narrative", "declaration", "build input", "implementation"}
-GID_ROOT_INDEX_CHILDREN = {
-    "architecture/index.md", "initial-data/index.md", "integration/index.md",
-    "validation/index.md", "SCHEMA.md", "catalog.md", "glossary.md",
-    "workflows.md", "source-map.md", "contradictions.md", "lint/CHECKS.md",
+COMMISSIONED = {
+    "plan1.md",
+    "plan2.md",
+    "plan3.md",
+    "plan_synth.md",
+    "tasks1.md",
+    "tasks2.md",
+    "tasks3.md",
+    "tasks4.md",
 }
-GID_LOCATOR_ADMITTED = {
-    "doc": {"section"},
-    "ccl": {"parameter", "schedule", "implementation", "requirement"},
-    "build": {"field"},
-    "c": {"symbol", "call"},
-    "macro": {"name", "include"},
-}
-GID_LOCATOR_QUERIES = {
-    key: value for key, value in GR_LOCATOR_QUERIES.items()
-    if key[0] in GID_LOCATOR_ADMITTED and key[1] in GID_LOCATOR_ADMITTED[key[0]]
-}
-GID_SIBLING_PATH_RES = tuple(
-    re.compile(
-        r"(?<![\w/.])(?:(?:\.\./)+|\./)?"
-        + rf"(?P<source>{re.escape(tree)}/[A-Za-z0-9_./*?+\[\]-]+)"
-    )
-    for tree in (
-        "IllinoisGRMHD", "GRHayLHD", "GRHayLHDX", "GRHayLIDX",
-        "NRPyLeakageET",
-    )
+INLINE_LITERAL_RE = re.compile(r"`([^`\n]+)`")
+ATX_HEADING_RE = re.compile(r" {0,3}(#{1,6})(?=[ \t]|$)(.*)")
+SETEXT_UNDERLINE_RE = re.compile(r" {0,3}(=+|-+)[ \t]*")
+FENCE_RE = re.compile(r"^ {0,3}(\x60{3,}|~{3,})(.*)$")
+QUOTE_RE = re.compile(r" {0,3}> ?")
+LIST_RE = re.compile(r" {0,3}([-+*]|([0-9]{1,9})[.)])(?= |$)( *)")
+THEMATIC_BREAK_RE = re.compile(
+    r" {0,3}(?:(?:_ *){3,}|(?:- *){3,}|(?:\* *){3,})"
+)
+PREFORMATTED_HTML_RE = re.compile(r"^ {0,3}<(pre|script|style|textarea)(?=[ \t/>]|$)", re.IGNORECASE)
+HTML_TAG_RE = re.compile(r"^ {0,3}</?([A-Za-z][A-Za-z0-9-]*)(?=[ \t/>]|$)")
+HTML_BLOCK_TAGS = frozenset("""
+    address article aside base basefont blockquote body caption center col colgroup dd details dialog dir div dl dt
+    fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header hr html iframe legend li
+    link main menu menuitem nav noframes ol optgroup option p param search section summary table tbody td tfoot
+    th thead title tr track ul
+""".split())
+BLANK_LINE_RE = re.compile(r"^[ \t]*$")
+HTML_ELEMENT = (
+    r"(?:</[A-Za-z][A-Za-z0-9-]*[ \t\r\n]*"
+    r"|<[A-Za-z][A-Za-z0-9-]*(?:[ \t\r\n]+[A-Za-z_:][A-Za-z0-9_.:-]*"
+    r"""(?:[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'|[^ \t\r\n"'=<>\x60]+))?)*[ \t\r\n]*/?)>"""
+)
+STANDALONE_HTML_RE = re.compile(rf" {{0,3}}{HTML_ELEMENT}[ \t]*")
+MARKDOWN_PUNCTUATION = rf"[{re.escape(punctuation)}]"
+PUNCTUATION_ESCAPE = rf"\\{MARKDOWN_PUNCTUATION}"
+PUNCTUATION_ESCAPE_RE = re.compile(PUNCTUATION_ESCAPE)
+MARKDOWN_ENTITY = r"&(?:[A-Za-z][A-Za-z0-9]{1,31}|#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6});"
+MARKDOWN_ENTITY_RE = re.compile(MARKDOWN_ENTITY)
+LINK_MARKUP_RE = re.compile(rf"(?P<escape>{PUNCTUATION_ESCAPE})|{MARKDOWN_ENTITY}")
+LITERAL_BACKSLASH = rf"\\(?!{MARKDOWN_PUNCTUATION})"
+TICK_RUN_RE = re.compile(r"\x60+")
+EMPHASIS_RUN_RE = re.compile(r"_+|\*+|~+")
+INLINE_HTML_COMMENT = r"(?:<!---->|<!--(?:-?[^>-])(?:-?[^-])*-->)"
+RAW_HTML_COMMENT = r"<!--(?:-?>|.*?(?:--!?>|\Z))"
+URI_AUTOLINK = r"[A-Za-z][A-Za-z0-9+.-]{1,31}:[^<>\x00-\x20\x7f]*"
+EMAIL_DOMAIN_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+EMAIL_AUTOLINK = rf"[A-Za-z0-9.!#$%&'*+/=?^_`{{|}}~-]+@{EMAIL_DOMAIN_LABEL}(?:\.{EMAIL_DOMAIN_LABEL})*"
+INLINE_TOKEN_RE = re.compile(
+    rf"(?P<escape>{PUNCTUATION_ESCAPE})|(?P<hard_break>\\\r?\n)"
+    rf"|(?P<ticks>\x60+)|(?P<opener>!?\[)|(?P<closer>\])"
+    rf"|(?P<autolink><(?:{URI_AUTOLINK}|{EMAIL_AUTOLINK})>)"
+    rf"|(?P<tag>{HTML_ELEMENT})|(?P<comment>{INLINE_HTML_COMMENT})",
+    re.DOTALL,
+)
+URL_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+INLINE_WHITESPACE = re.compile(r"[ \t\r\n]*")
+ANGLE_DESTINATION = re.compile(rf"<(?:{PUNCTUATION_ESCAPE}|{LITERAL_BACKSLASH}|[^<>\\\r\n])*>")
+LINK_TITLE = re.compile(
+    rf'(?:"(?:{PUNCTUATION_ESCAPE}|{LITERAL_BACKSLASH}|[^"\\])*"'
+    rf"|'(?:{PUNCTUATION_ESCAPE}|{LITERAL_BACKSLASH}|[^'\\])*'"
+    rf"|\((?:{PUNCTUATION_ESCAPE}|{LITERAL_BACKSLASH}|[^()\\])*\))"
+)
+REFERENCE_DEFINITION = re.compile(
+    rf" {{0,3}}\[(?P<label>(?:{PUNCTUATION_ESCAPE}|{LITERAL_BACKSLASH}|[^\[\]\\])+)\]:"
+)
+REFERENCE_LINE_TAIL = re.compile(r"[ \t]*(?:\n|$)")
+HTML_MARKUP_RE = re.compile(rf"(?P<tag>{HTML_ELEMENT})|(?P<comment>{RAW_HTML_COMMENT})", re.DOTALL)
+HTML_NAME_RE = re.compile(r"</?([A-Za-z][A-Za-z0-9-]*)")
+TABLE_PIPE_RE = re.compile(r"\\\||\|")
+DELIMITED_HTML = (
+    (re.compile(r"^ {0,3}<!--"), re.compile("-->"), True),
+    (re.compile(r"^ {0,3}<\?"), re.compile(r"\?>"), False),
+    (re.compile(r"^ {0,3}<!\[CDATA\["), re.compile(r"\]\]>"), False),
+    (re.compile(r"^ {0,3}<![A-Z]"), re.compile(">"), False),
+)
+FINGERPRINT_VALUE_RE = re.compile(
+    r"\b(?:sha-?\d+|md5|blake\w*|hash|digest)\b"
+    r"(?:\s*[:=]\s*|\s+)[`*_~]{0,3}(?:0x)?[0-9a-f]{8,}\b",
+    re.IGNORECASE,
 )
 
 
-def gr_fail(
-    failures: list[str], check_id: str, path: Path, message: str, line: int | None = None
-) -> None:
-    """Append GRHayLHD diagnostic sortable by check ID then path."""
-    check_id = GR_CHECK_PREFIX + check_id[3:]
+def rel(path: Path) -> str:
+    """Return repository-relative POSIX path when possible."""
+    try:
+        return path.resolve().relative_to(ROOT).as_posix()
+    except (OSError, RuntimeError, ValueError):
+        pass
+    try:
+        return path.relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def inside(path: Path, parent: Path) -> bool:
+    """Return whether resolved path lies at or below parent."""
+    try:
+        path.resolve().relative_to(parent.resolve())
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return True
+
+
+def fail(failures: list[str], path: Path, message: str, line: int | None = None) -> None:
+    """Append stable diagnostic."""
     location = rel(path)
     if line is not None:
         location += f":{line}"
-    failures.append(f"[{check_id}] {location}: {message}")
+    failures.append(f"{location}: {message}")
 
 
-def gr_live_pages() -> dict[str, Path]:
-    """Return namespaced Markdown pages by namespace-relative path."""
-    if not GR_WIKI.is_dir():
-        return {}
-    return {
-        path.relative_to(GR_WIKI).as_posix(): path.resolve()
-        for path in sorted(GR_WIKI.rglob("*.md"))
-    }
+def read(path: Path) -> str:
+    """Read UTF-8 text."""
+    return path.read_text(encoding="utf-8")
 
 
-def gr_expected_page_id(relative_name: str) -> str:
-    """Derive canonical Page ID from namespace-relative path."""
-    special_ids = {
-        "SCHEMA.md": f"{GR_PAGE_PREFIX}.schema",
-        "lint/CHECKS.md": f"{GR_PAGE_PREFIX}.lint",
-        "index.md": f"{GR_PAGE_PREFIX}.index",
-    }
-    if relative_name in special_ids:
-        return special_ids[relative_name]
-    if relative_name.endswith("/index.md"):
-        relative_name = relative_name.removesuffix("/index.md")
-    else:
-        relative_name = relative_name.removesuffix(".md")
-    return GR_PAGE_PREFIX + "." + relative_name.replace("/", ".")
+@dataclass(frozen=True)
+class Markdown:
+    """The Markdown structure, authored text for scope checks, and comment spans."""
+
+    structure: str
+    link_text: str
+    scope: str
+    visible_scope: str
+    headings: tuple[tuple[int, str, int, int], ...]
+    anchor_titles: tuple[str, ...]
+    table_lines: frozenset[int]
+    table_spans: dict[int, tuple[tuple[int, int], ...]]
+    overwide_rows: frozenset[int]
+    table_pipe_escapes: tuple[tuple[int, int], ...]
+    comments: tuple[tuple[int, int], ...]
+    html_tags: tuple[tuple[int, str], ...]
+    inline_spans: tuple[tuple[int, int], ...]
+    blockquote_spans: tuple[tuple[int, int], ...]
+    inline_links: tuple[InlineLink, ...]
+    autolink_offsets: tuple[int, ...]
+    reference_lines: tuple[int, ...]
+    empty_link_labels: tuple[int, ...]
+
+    def content(self, raw: str, start: int, end: int) -> str:
+        """Return a raw slice with actual HTML comments removed."""
+        return remove_regions(raw, start, end, self.comments)
 
 
-def gr_metadata(path: Path) -> tuple[str | None, str | None]:
-    """Extract namespaced page status and review date."""
-    head = "\n".join(read(path).splitlines()[:6])
-    match = re.search(
-        r"^> Page status: ([a-z-]+) · Last reviewed: ([^\s]+)$", head, re.MULTILINE
-    )
-    return match.groups() if match else (None, None)
+def unmasked_parts(raw, start, end, regions):
+    """Yield contiguous source text outside the marked spans."""
+    for left, right in regions:
+        if right <= start:
+            continue
+        if left >= end:
+            break
+        if left > start:
+            yield raw[start:left]
+        start = min(end, right)
+    if start < end:
+        yield raw[start:end]
 
 
-def gr_catalog(
-    failures: list[str], live: dict[str, Path]
-) -> tuple[dict[str, Path], dict[Path, str]]:
-    """Validate catalog exact live-page set and metadata."""
-    page_ids: dict[str, Path] = {}
-    path_ids: dict[Path, str] = {}
-    if not GR_CATALOG.is_file():
-        gr_fail(failures, "GRH020", GR_CATALOG, "catalog missing")
-        return page_ids, path_ids
-    header, rows = table(GR_CATALOG, "Page ID")
-    if header != GR_CATALOG_COLUMNS:
-        gr_fail(failures, "GRH020", GR_CATALOG, "catalog columns do not match schema")
-        return page_ids, path_ids
-    for number, row in rows:
-        if len(row) != len(header):
-            gr_fail(failures, "GRH021", GR_CATALOG, "catalog row has wrong field count", number)
-            continue
-        identifier_match = re.fullmatch(
-            rf"`({re.escape(GR_PAGE_PREFIX)}\.[a-z0-9.-]+)`", row[0]
-        )
-        link_matches = list(LINK_RE.finditer(row[1]))
-        if identifier_match is None or len(link_matches) != 1:
-            gr_fail(failures, "GRH021", GR_CATALOG, "catalog row needs one valid Page ID and link", number)
-            continue
-        identifier = identifier_match.group(1)
-        target, _ = resolve_link(GR_CATALOG, link_matches[0].group(2))
-        if target is None or not inside(target, GR_WIKI):
-            gr_fail(failures, "GRH021", GR_CATALOG, "catalog target outside namespace", number)
-            continue
-        if not target.is_file():
-            gr_fail(
-                failures, "GRH023", GR_CATALOG,
-                f"catalog target is not a live page: {rel(target)}", number,
-            )
-            continue
-        if identifier in page_ids:
-            gr_fail(failures, "GRH021", GR_CATALOG, f"duplicate Page ID: {identifier}", number)
-        if target in path_ids:
-            gr_fail(failures, "GRH021", GR_CATALOG, f"duplicate page: {rel(target)}", number)
-        page_ids[identifier] = target
-        path_ids[target] = identifier
-        relative_name = target.relative_to(GR_WIKI).as_posix()
-        expected_id = gr_expected_page_id(relative_name)
-        if identifier != expected_id:
-            gr_fail(failures, "GRH021", GR_CATALOG, f"Page ID must be {expected_id}", number)
-        status, reviewed = gr_metadata(target) if target.is_file() else (None, None)
-        expected_type = "router" if target.name == "index.md" else (
-            "governance" if target.relative_to(GR_WIKI).as_posix() in {
-                "SCHEMA.md", "lint/CHECKS.md", "catalog.md", "source-map.md",
-                "workflows.md", "contradictions.md", "glossary.md"
-            } else "leaf"
-        )
-        if row[2] != expected_type:
-            gr_fail(failures, "GRH022", GR_CATALOG, f"type disagrees with {rel(target)}", number)
-        if row[3] != status or row[4] != reviewed:
-            gr_fail(failures, "GRH022", GR_CATALOG, f"metadata disagrees with {rel(target)}", number)
-    live_paths = set(live.values())
-    for path in sorted(live_paths - set(path_ids)):
-        gr_fail(failures, "GRH023", GR_CATALOG, f"missing live page: {rel(path)}")
-    for path in sorted(set(path_ids) - live_paths):
-        gr_fail(failures, "GRH023", GR_CATALOG, f"catalog target is not live: {rel(path)}")
-    return page_ids, path_ids
+def remove_regions(raw, start, end, regions):
+    """Remove marked spans from a raw slice."""
+    return "".join(unmasked_parts(raw, start, end, regions))
 
 
-def gr_glossary(failures: list[str], live: dict[str, Path]) -> None:
-    """Validate one unique namespaced owner for every GRHayLHD term."""
-    if not GR_GLOSSARY.is_file():
-        return
-    header, rows = table(GR_GLOSSARY, "Term")
-    if header != ["Term", "Routing meaning", "Owner"]:
-        gr_fail(failures, "GRH080", GR_GLOSSARY, "glossary columns do not match schema")
-        return
-    terms: Counter[str] = Counter()
-    live_paths = set(live.values())
-    for number, row in rows:
-        if len(row) != 3 or any(not cell for cell in row):
-            gr_fail(failures, "GRH081", GR_GLOSSARY, "invalid glossary row", number)
-            continue
-        terms[row[0].casefold()] += 1
-        owner_links = list(LINK_RE.finditer(row[2]))
-        if len(owner_links) != 1:
-            gr_fail(failures, "GRH081", GR_GLOSSARY, "Owner needs exactly one link", number)
-            continue
-        target, _ = resolve_link(GR_GLOSSARY, owner_links[0].group(2))
-        if target not in live_paths or target == GR_GLOSSARY.resolve():
-            gr_fail(failures, "GRH081", GR_GLOSSARY, "Owner is not another live namespaced page", number)
-    for term, count in sorted(terms.items()):
-        if count > 1:
-            gr_fail(failures, "GRH082", GR_GLOSSARY, f"duplicate glossary term: {term}")
+@dataclass
+class LinkOpener:
+    start: int
+    label_start: int
+    image: bool
+    active: bool = True
+    contains_link: bool = False
 
 
-def gr_registry(
-    failures: list[str], required: bool
-) -> tuple[dict[str, tuple[str, str]], dict[str, str]]:
-    """Validate lossless, non-overlapping GRHayLHD source registration."""
-    records: dict[str, tuple[str, str]] = {}
-    owners: dict[str, str] = {}
-    if not GR_REGISTRY.is_file():
-        if required:
-            gr_fail(failures, "GRH030", GR_REGISTRY, "source registry missing")
-        return records, owners
-    header, rows = table(GR_REGISTRY, "Source ID")
-    if header != GR_REGISTRY_COLUMNS:
-        gr_fail(failures, "GRH030", GR_REGISTRY, "registry columns do not match schema")
-        return records, owners
-    for number, row in rows:
-        if len(row) != len(header):
-            gr_fail(failures, "GRH031", GR_REGISTRY, "registry row has wrong field count", number)
+@dataclass(frozen=True)
+class InlineLink:
+    start: int
+    label_start: int
+    label_end: int
+    end: int
+    destination: str
+    image: bool
+    title: tuple[int, int] | None
+
+
+def inline_destination_end(text: str, start: int, end: int) -> int | None:
+    if start < end and text[start] == "<":
+        angle = ANGLE_DESTINATION.match(text, start, end)
+        return angle.end() if angle else None
+    depth = 0
+    position = start
+    while position < end:
+        char = text[position]
+        if ord(char) <= 0x20 or ord(char) == 0x7f:
+            break
+        escape = PUNCTUATION_ESCAPE_RE.match(text, position, end) if char == "\\" else None
+        if escape:
+            position += 2
             continue
-        source_match = re.fullmatch(rf"`({GR_SOURCE_ID_PATTERN})`", row[0])
-        path_match = re.fullmatch(r"`([^`]+)`", row[1])
-        if source_match is None or path_match is None:
-            gr_fail(failures, "GRH031", GR_REGISTRY, "Source ID and Provenance need one literal", number)
-            continue
-        if any(not cell for cell in row):
-            gr_fail(failures, "GRH031", GR_REGISTRY, "registry row contains empty cell", number)
-            continue
-        identifier, pattern = source_match.group(1), path_match.group(1)
-        if identifier in records:
-            gr_fail(failures, "GRH031", GR_REGISTRY, f"duplicate Source ID: {identifier}", number)
-        if row[4] not in {"registered", "partial", "ingested"}:
-            gr_fail(failures, "GRH031", GR_REGISTRY, f"invalid ingest state: {row[4]}", number)
-        if row[2] not in GR_PROVENANCE_CLASSES or row[3] not in {"living", "frozen"}:
-            gr_fail(failures, "GRH031", GR_REGISTRY, "invalid provenance class or lifecycle", number)
-        records[identifier] = (pattern, row[4])
-        components = pattern.split("/")
-        invalid = (
-            not pattern or "\\" in pattern or pattern.startswith("/")
-            or not pattern.startswith(f"{GR_TREE_NAME}/")
-            or any(part in {"", ".", ".."} for part in components)
-            or any("**" in part and part != "**" for part in components)
-        )
-        if invalid:
-            gr_fail(failures, "GRH032", GR_REGISTRY, f"invalid or escaping provenance: {pattern}", number)
-            continue
-        try:
-            matches = sorted(ROOT.glob(pattern), key=lambda item: rel(item))
-        except (OSError, RuntimeError, ValueError, NotImplementedError) as error:
-            gr_fail(failures, "GRH032", GR_REGISTRY, f"invalid provenance {pattern}: {error}", number)
-            continue
-        if not matches:
-            gr_fail(failures, "GRH033", GR_REGISTRY, f"unmatched provenance: {pattern}", number)
-            continue
-        nonfiles = [item for item in matches if not item.is_file()]
-        if GR_PAGE_PREFIX == "grhaylid" and nonfiles:
-            gr_fail(
-                failures, "GRH033", GR_REGISTRY,
-                f"provenance expansion includes non-file: {pattern}", number,
-            )
-            continue
-        files = [item for item in matches if item.is_file()]
-        if not files:
-            gr_fail(failures, "GRH033", GR_REGISTRY, f"directory-only provenance: {pattern}", number)
-            continue
-        for item in files:
-            if not inside(item, GR_ROOT):
-                gr_fail(failures, "GRH032", GR_REGISTRY, f"provenance escapes {GR_TREE_NAME}: {rel(item)}", number)
-                continue
-            item_name = rel(item)
-            if item_name in owners:
-                gr_fail(
-                    failures, "GRH034", GR_REGISTRY,
-                    f"overlap for {item_name}: {owners[item_name]} and {identifier}", number,
-                )
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            if not depth:
+                break
+            depth -= 1
+        position += 1
+    return None if depth else position
+
+
+def leading_reference_rows(text: str):
+    """Find complete reference definitions before the first prose in a block."""
+    start = 0
+    while label := REFERENCE_DEFINITION.match(text, start):
+        if not label["label"].strip():
+            break
+        destination = INLINE_WHITESPACE.match(text, label.end()).end()
+        end = inline_destination_end(text, destination, len(text))
+        if end is None or end == destination:
+            break
+        title_start = INLINE_WHITESPACE.match(text, end).end()
+        title = LINK_TITLE.match(text, title_start) if title_start > end else None
+        tail = REFERENCE_LINE_TAIL.match(text, title.end()) if title else None
+        tail = tail or REFERENCE_LINE_TAIL.match(text, end)
+        if not tail:
+            break
+        yield text.count("\n", 0, start)
+        start = tail.end()
+
+
+def inline_link(text, opener, closer, end) -> InlineLink | None:
+    tail = closer.end()
+    if tail >= end or text[tail] != "(":
+        return None
+    start = INLINE_WHITESPACE.match(text, tail + 1, end).end()
+    destination_end = inline_destination_end(text, start, end)
+    if destination_end is None:
+        return None
+    finish = INLINE_WHITESPACE.match(text, destination_end, end).end()
+    title = LINK_TITLE.match(text, finish, end) if finish > destination_end else None
+    if title:
+        finish = INLINE_WHITESPACE.match(text, title.end(), end).end()
+    if finish >= end or text[finish] != ")":
+        return None
+    return InlineLink(opener.start, opener.label_start, closer.start(), finish + 1,
+                      text[start:destination_end], opener.image, title.span() if title else None)
+
+
+def mark_outer_links(openers: list[LinkOpener]) -> None:
+    """Disallow a surrounding link, deferring that decision through an image label."""
+    for opener in reversed(openers):
+        if opener.image:
+            opener.contains_link = True
+            break
+        opener.active = False
+
+
+def inline_tokens(text, start, end):
+    """Read atomic markup and use a bracket stack for inline links and images."""
+    tokens = []
+    links = []
+    openers = []
+    while (token := INLINE_TOKEN_RE.search(text, start, end)) is not None:
+        start = token.end()
+        if token["ticks"] is not None:
+            width = len(token["ticks"])
+            for closing in TICK_RUN_RE.finditer(text, start, end):
+                if len(closing[0]) == width:
+                    start = closing.end()
+                    break
             else:
-                owners[item_name] = identifier
-    command = subprocess.run(
-        ["rg", "--files", GR_TREE_NAME], cwd=ROOT, text=True,
-        capture_output=True, check=False,
+                continue
+        elif token["opener"] is not None:
+            openers.append(LinkOpener(token.start(), start, token[0].startswith("!")))
+            continue
+        elif token["closer"] is not None:
+            opener = openers.pop() if openers else None
+            if opener and opener.active and (link := inline_link(text, opener, token, end)):
+                start = link.end
+                links.append(link)
+                if not link.image:
+                    mark_outer_links(openers)
+            elif opener and opener.image and opener.contains_link:
+                mark_outer_links(openers)
+            continue
+        elif token["autolink"] is not None:
+            mark_outer_links(openers)
+        tokens.append((token, start))
+    links.sort(key=lambda link: link.start)
+    images = [link for link in links if link.image]
+    links = [link for link in links if not image_at(images, link.start)]
+    tokens = [(token, tail) for token, tail in tokens if not image_at(images, token.start())]
+    return tokens, links
+
+
+def image_at(images: list[InlineLink], position: int) -> bool:
+    return any(image.label_start <= position < image.label_end for image in images)
+
+
+@dataclass
+class EmphasisOpener:
+    symbol: str
+    start: int
+    remaining: int
+    original_width: int
+    can_close: bool
+
+
+def markup_punctuation(char):
+    return char in punctuation or unicodedata.category(char).startswith(("P", "S"))
+
+
+def emphasis_runs(text, start, end, protected):
+    for left, right in sorted(protected):
+        if start < left:
+            yield from EMPHASIS_RUN_RE.finditer(text, start, left)
+        start = max(start, right)
+    yield from EMPHASIS_RUN_RE.finditer(text, start, end)
+
+
+def emphasis_spans(text, start, end, protected):
+    """Find paired CommonMark emphasis delimiters around visible inline text."""
+    openers = []
+    for run in emphasis_runs(text, start, end, protected):
+        before = text[run.start() - 1] if run.start() > start else " "
+        after = text[run.end()] if run.end() < end else " "
+        before_punctuation = markup_punctuation(before)
+        after_punctuation = markup_punctuation(after)
+        left = not after.isspace() and (not after_punctuation or before.isspace() or before_punctuation)
+        right = not before.isspace() and (not before_punctuation or after.isspace() or after_punctuation)
+        symbol = run[0][0]
+        can_open = left and (symbol != "_" or not right or before_punctuation)
+        can_close = right and (symbol != "_" or not left or after_punctuation)
+        width = remaining = len(run[0])
+        if symbol == "~" and width > 2:
+            continue
+        while can_close and remaining:
+            for index in range(len(openers) - 1, -1, -1):
+                opener = openers[index]
+                ambiguous = (opener.can_close or can_open) and (opener.original_width + width) % 3 == 0
+                if opener.symbol != symbol:
+                    continue
+                if symbol == "~":
+                    if opener.remaining == width:
+                        break
+                elif not ambiguous or width % 3 == 0:
+                    break
+            else:
+                break
+            paired = 2 if opener.remaining >= 2 and remaining >= 2 else 1
+            opener.remaining -= paired
+            first = opener.start + opener.remaining
+            yield first, first + paired
+            last = run.end() - remaining
+            yield last, last + paired
+            remaining -= paired
+            del openers[index + 1:]
+            if opener.remaining == 0:
+                openers.pop()
+        if can_open and remaining:
+            openers.append(EmphasisOpener(symbol, run.end() - remaining, remaining, width, can_close))
+
+
+def inline_markup(text, start, end):
+    """Collect inline links and the source spans they hide from displayed text."""
+    tokens, links = inline_tokens(text, start, end)
+    hidden = []
+    protected = [(token.start(), tail) for token, tail in tokens]
+    for token, tail in tokens:
+        if token["ticks"] is not None:
+            hidden.extend(((token.start(), token.end()), (tail - len(token["ticks"]), tail)))
+        elif token["escape"] is not None or token["hard_break"] is not None:
+            hidden.append((token.start(), token.start() + 1))
+        elif token["autolink"] is not None:
+            hidden.extend(((token.start(), token.start() + 1), (tail - 1, tail)))
+    for link in links:
+        if link.image:
+            hidden.append((link.start, link.end))
+        else:
+            hidden.extend(((link.start, link.label_start), (link.label_end, link.end)))
+    spans = protected + [(link.start, link.end) for link in links]
+    contexts = [(start, end), *((link.label_start, link.label_end) for link in links if not link.image)]
+    for left, right in contexts:
+        hidden.extend(emphasis_spans(text, left, right, [(a, b) for a, b in spans if left <= a < b <= right]))
+    return tokens, hidden, links
+
+
+def blank_regions(raw: str, regions: list[tuple[int, int]]) -> str:
+    """Hide marked spans while preserving line and character offsets."""
+    pieces = []
+    position = 0
+    for start, end in sorted(regions):
+        if position < start:
+            pieces.append(raw[position:start])
+        if position < end:
+            pieces.append(re.sub(r"[^\r\n]", " ", raw[max(position, start):end]))
+            position = end
+    pieces.append(raw[position:])
+    return "".join(pieces)
+
+
+def html_block_start(content: str, in_paragraph: bool) -> tuple[re.Pattern[str], int, bool] | None:
+    """Return the close pattern, search start, and HTML comment handling."""
+    opening = PREFORMATTED_HTML_RE.match(content)
+    if opening:
+        closer = re.compile(rf"</{opening[1]}[ \t]*>", re.IGNORECASE)
+        return closer, opening.end(), opening[1].lower() == "pre"
+    for opener, closer, scan_comments in DELIMITED_HTML:
+        if opener.match(content):
+            return closer, 0, scan_comments
+    tag = HTML_TAG_RE.match(content)
+    if tag and tag[1].lower() in HTML_BLOCK_TAGS:
+        return BLANK_LINE_RE, 0, True
+    if not in_paragraph and STANDALONE_HTML_RE.fullmatch(content):
+        return BLANK_LINE_RE, 0, True
+    return None
+
+
+def markdown_fence(content: str) -> re.Match[str] | None:
+    match = FENCE_RE.match(content)
+    if match and (match[1][0] != "\x60" or "\x60" not in match[2]):
+        return match
+    return None
+
+
+def table_cell_spans(line: str) -> list[tuple[int, int]]:
+    """Find Markdown table cells, preserving empty cells and escaped pipes."""
+    end = len(line.rstrip(" \t"))
+    opener = re.match(r"[ \t]*\|", line)
+    cells = []
+    start = opener.end() if opener else 0
+    for delimiter in TABLE_PIPE_RE.finditer(line, start, end):
+        if delimiter[0] == "|":
+            cells.append((start, delimiter.start()))
+            start = delimiter.end()
+    if start < end or not cells:
+        cells.append((start, end))
+    return cells
+
+
+def table_cells(line: str) -> list[str]:
+    return [line[left:right].strip() for left, right in table_cell_spans(line)]
+
+
+def table_delimiter(cells: list[str] | None) -> bool:
+    return bool(cells) and all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells)
+
+
+def inline_source_slice(text, start, end, table_cell):
+    """Apply the table's pipe escapes before inline parsing and map positions to raw text."""
+    positions = range(start, end + 1)
+    escapes = []
+    if table_cell:
+        escapes = [(mark.start(), mark.start() + 1) for mark in TABLE_PIPE_RE.finditer(text, start, end)
+                   if mark[0] != "|"]
+    if not escapes:
+        return text[start:end], positions, escapes
+    removed = {left for left, _ in escapes}
+    return remove_regions(text, start, end, escapes), [pos for pos in positions if pos not in removed], escapes
+
+
+@lru_cache(maxsize=128)
+def scan_markdown(raw: str) -> Markdown:
+    """Find the KB's checked Markdown blocks and retain original source offsets."""
+    lines = raw.splitlines(keepends=True)
+    offsets = list(accumulate(map(len, lines), initial=0))
+    original = [line.rstrip("\r\n") for line in lines]
+    expanded = [line.expandtabs(4) for line in original]
+    code_blocks = []
+    html_blocks = []
+    html_comments = []
+    inline_blocks = []
+    blockquotes = []
+    reference_lines = set()
+    container_prefixes = []
+    title_spans = []
+    table_lines = set()
+    table_spans = {}
+    overwide_rows = set()
+    discarded_cells = []
+
+    def position(index: int, column: int) -> int:
+        if original[index] == expanded[index]:
+            return offsets[index] + column
+        expanded_column = 0
+        for offset, char in enumerate(original[index]):
+            if expanded_column >= column:
+                return offsets[index] + offset
+            expanded_column += 4 - expanded_column % 4 if char == "\t" else 1
+        return offsets[index] + len(original[index])
+
+    def continuation(index: int, containers: tuple[int | None, ...]) -> tuple[int, bool]:
+        """Strip explicit quote markers and list indentation up to the active container."""
+        line = expanded[index]
+        column = 0
+        for indent in containers:
+            if indent is None:
+                marker = QUOTE_RE.match(line, column)
+                if marker is None:
+                    return column, False
+                column = marker.end()
+            elif line[column:column + indent] == " " * indent:
+                column += indent
+            elif line[column:].strip(" "):
+                return column, False
+            else:
+                column = len(line)
+        return column, True
+
+    def block_end(index, containers, closer, opening_column):
+        if opening_column is not None and closer.search(expanded[index][opening_column:]):
+            return index + 1
+        for line in range(index + 1, len(lines)):
+            column, explicit = continuation(line, containers)
+            if not explicit:
+                return line
+            if column:
+                container_prefixes.append((offsets[line], position(line, column)))
+            if closer.search(expanded[line][column:]):
+                return line + 1
+        return len(lines)
+
+    def table_line(index, column, top_level, width, quoted):
+        if top_level:
+            table_lines.add(index + 1)
+        if quoted:
+            blockquotes.append((offsets[index], offsets[index + 1]))
+        content = original[index][position(index, column) - offsets[index]:]
+        start = position(index, column)
+        spans = table_cell_spans(content)
+        if len(spans) > width:
+            if top_level:
+                overwide_rows.add(index + 1)
+            discarded_cells.append((start + spans[width][0], start + len(content)))
+        admitted = tuple((start + left, start + right) for left, right in spans[:width])
+        inline_blocks.extend((left, right, True) for left, right in admitted)
+        if top_level:
+            table_spans[index + 1] = admitted
+
+    def record_paragraph(paragraph, containers):
+        first, start = paragraph[0]
+        if None in containers:
+            blockquotes.append((offsets[first], offsets[paragraph[-1][0] + 1]))
+        if expanded[first][start:].lstrip(" ").startswith("["):
+            normalized = "\n".join(expanded[row][column:] for row, column in paragraph)
+            reference_lines.update(paragraph[row][0] + 1 for row in leading_reference_rows(normalized))
+
+    def scan_blocks(index, containers=(), opening_column=None):
+        paragraph = []
+        table_width = 0
+        top_level = not containers
+        quoted = None in containers
+
+        def finish_paragraph(end):
+            if paragraph:
+                first, column = paragraph[0]
+                inline_blocks.append((position(first, column), offsets[end], False))
+                record_paragraph(paragraph, containers)
+                paragraph.clear()
+
+        while index < len(lines):
+            if opening_column is not None:
+                column, explicit = opening_column, True
+                opening_column = None
+            else:
+                column, explicit = continuation(index, containers)
+            content = expanded[index][column:]
+            end = offsets[index] + len(original[index])
+            blank = not content.strip(" ")
+            fence = markdown_fence(content)
+            html = html_block_start(content, bool(paragraph))
+            heading = ATX_HEADING_RE.fullmatch(content)
+            thematic = THEMATIC_BREAK_RE.fullmatch(content)
+            marker = LIST_RE.match(content) if not thematic else None
+            if marker and paragraph and (marker[2] not in {None, "1"} or marker.end() == len(content)):
+                marker = None
+            quote = QUOTE_RE.match(content)
+
+            if column:
+                container_prefixes.append((offsets[index], position(index, column)))
+            if not explicit:
+                if not paragraph or (blank or fence or html or heading or thematic or marker or quote):
+                    break
+                # A list or quote can continue a paragraph without another marker.
+                paragraph.append((index, column))
+                index += 1
+                continue
+
+            next_line = index + 1
+            if fence:
+                closer = re.compile(rf"^ {{0,3}}{re.escape(fence[1][0])}{{{len(fence[1])},}} *$")
+                next_line = block_end(index, containers, closer, None)
+                code_blocks.append((offsets[index], offsets[next_line]))
+            elif html:
+                closer, search_start, scan_comments = html
+                next_line = block_end(index, containers, closer, column + search_start)
+                block = (offsets[index], offsets[next_line])
+                html_blocks.append(block)
+                if scan_comments:
+                    html_comments.append(block)
+            elif content.startswith("    ") and not paragraph and not table_width and not blank:
+                code_blocks.append((offsets[index], offsets[next_line]))
+            elif heading:
+                body = re.sub(r" +#+ *$", "", heading[2])
+                left = position(index, column + heading.start(2))
+                right = position(index, column + heading.start(2) + len(body))
+                title_spans.append((len(heading[1]), offsets[index], end, [(left, right)], top_level))
+                inline_blocks.append((left, right, False))
+            elif paragraph and (underline := SETEXT_UNDERLINE_RE.fullmatch(content)):
+                record_paragraph(paragraph, containers)
+                level = 1 if underline[1][0] == "=" else 2
+                parts = [(position(line, start), offsets[line] + len(original[line])) for line, start in paragraph]
+                title_spans.append((level, offsets[paragraph[0][0]], end, parts, top_level))
+            elif quote or marker:
+                finish_paragraph(index)
+                if quote:
+                    next_line = scan_blocks(index, (*containers, None), column + quote.end())
+                else:
+                    padding = len(marker[3])
+                    indent = marker.end(1) + (padding if 1 <= padding <= 4 else 1)
+                    next_line = scan_blocks(index, (*containers, indent), column + min(indent, len(content)))
+            elif not blank and not thematic:
+                if table_width:
+                    table_line(index, column, top_level, table_width, quoted)
+                elif paragraph and table_delimiter(cells := table_cells(content)):
+                    previous, previous_column = paragraph[-1]
+                    header = expanded[previous][previous_column:]
+                    has_pipe = any(mark[0] == "|" for mark in TABLE_PIPE_RE.finditer(header))
+                    if has_pipe and len(table_cells(header)) == len(cells):
+                        table_width = len(cells)
+                        paragraph.pop()
+                        finish_paragraph(previous)
+                        table_line(previous, previous_column, top_level, table_width, quoted)
+                        if top_level:
+                            table_lines.add(next_line)
+                    else:
+                        paragraph.append((index, column))
+                else:
+                    paragraph.append((index, column))
+                index = next_line
+                continue
+
+            finish_paragraph(index)
+            table_width = 0
+            index = next_line
+        finish_paragraph(index)
+        return index
+
+    scan_blocks(0)
+    comments = []
+    inline_masks = []
+    html_tags = []
+    document_links = []
+    autolink_offsets = []
+    empty_link_labels = set()
+    visible_hidden = []
+    visible_breaks = []
+    visible_literals = []
+    table_pipe_escapes = []
+    inline_source = blank_regions(raw, container_prefixes)
+
+    def html_token(token, span):
+        if token["comment"] is not None:
+            comments.append(span)
+            visible_hidden.append(span)
+        else:
+            tag = token["tag"]
+            html_tags.append((span[0], tag))
+            inline_masks.append(span)
+            name = HTML_NAME_RE.match(tag)[1].lower()
+            if name in HTML_BLOCK_TAGS or name in {"br", "pre"}:
+                visible_breaks.append(span)
+            else:
+                visible_hidden.append(span)
+
+    for start, end in html_comments:
+        for token in HTML_MARKUP_RE.finditer(inline_source, start, end):
+            html_token(token, token.span())
+    for start, end, table_cell in inline_blocks:
+        source, positions, escapes = inline_source_slice(inline_source, start, end, table_cell)
+
+        def source_span(left, right):
+            first = positions[left]
+            return first, positions[right - 1] + 1 if left < right else first
+
+        tokens, delimiters, links = inline_markup(source, 0, len(source))
+        table_pipe_escapes.extend(escapes)
+        visible_hidden.extend(source_span(left, right) for left, right in delimiters)
+        visible_literals.extend(source_span(left, right) for left, right in inline_literal_spans(tokens))
+        for link in links:
+            link_start, link_end = source_span(link.start, link.end)
+            title = source_span(*link.title) if link.title is not None else None
+            document_links.append(replace(link, start=link_start, end=link_end,
+                                          label_start=positions[link.label_start - 1] + 1,
+                                          label_end=positions[link.label_end],
+                                          title=title))
+            if link.image:
+                inline_masks.append((link_start, link_end))
+                continue
+            if title is not None:
+                inline_masks.append(title)
+            label, has_image = displayed_inline(source[link.label_start:link.label_end])
+            if not has_image and not has_visible_label_text(label):
+                empty_link_labels.add(raw.count("\n", 0, link_start) + 1)
+        for token, tail in tokens:
+            if token["autolink"] is not None:
+                autolink_offsets.append(positions[token.start()])
+                inline_masks.append(source_span(token.start(), tail))
+                continue
+            if token["comment"] is not None or token["tag"] is not None:
+                html_token(token, source_span(*token.span()))
+                continue
+            if token["ticks"] is not None or (token["escape"] or "")[-1:] in {"[", "!"}:
+                inline_masks.append(source_span(token.start(), tail))
+    comments.sort()
+    table_pipe_escapes.sort()
+    scope = blank_regions(raw, code_blocks + comments)
+    visible_scope = displayed_text(
+        blank_regions(scope, visible_breaks + discarded_cells), visible_hidden + table_pipe_escapes,
+        visible_literals, html_blocks,
     )
-    if command.returncode not in {0, 1}:
-        gr_fail(failures, "GRH035", GR_ROOT, f"rg --files failed: {command.stderr.strip()}")
-        actual: set[str] = set()
-    else:
-        actual = set(filter(None, command.stdout.splitlines()))
-    for path in sorted(actual - set(owners)):
-        gr_fail(failures, "GRH035", ROOT / path, f"{GR_TREE_NAME} file is unregistered")
-    for path in sorted(set(owners) - actual):
-        gr_fail(failures, "GRH035", ROOT / path, "registry expansion is outside rg inventory")
-    return records, owners
+    structure = blank_regions(raw, code_blocks + html_blocks + comments + discarded_cells)
+    link_text = blank_regions(structure, inline_masks)
+    headings = []
+    anchor_titles = []
+    for level, start, end, parts, top_level in title_spans:
+        title = " ".join(remove_regions(raw, left, right, comments).strip() for left, right in parts).strip()
+        anchor_titles.append(" ".join(raw[left:right].strip() for left, right in parts).strip())
+        if top_level:
+            headings.append((level, title, start, end))
+    return Markdown(structure, link_text, scope, visible_scope, tuple(headings), tuple(anchor_titles),
+                    frozenset(table_lines), table_spans, frozenset(overwide_rows), tuple(table_pipe_escapes),
+                    tuple(comments), tuple(html_tags), tuple((left, right) for left, right, _ in inline_blocks),
+                    tuple(blockquotes),
+                    tuple(sorted(document_links, key=lambda link: link.start)),
+                    tuple(autolink_offsets), tuple(sorted(reference_lines)), tuple(sorted(empty_link_labels)))
+
+
+def mask_code(text: str) -> str:
+    """Return the source that can participate in Markdown structure."""
+    return scan_markdown(text).structure
+
+
+def slug(title: str) -> str:
+    """Return GitHub-style heading slug sufficient for this KB."""
+    value = re.sub(r"[^\w \t-]", "", title.strip().lower())
+    return value.replace(" ", "-").replace("\t", "-")
+
+
+def decode_markdown_entity(match: re.Match[str]) -> str:
+    """Decode a complete entity without changing an unknown name or invalid code point."""
+    entity = match[0]
+    if not entity.startswith("&#"):
+        return html5.get(entity[1:], entity)
+    digits = entity[2:-1]
+    code_point = int(digits[1:], 16) if digits[0].lower() == "x" else int(digits)
+    decoded = unescape(entity)
+    return decoded if len(decoded) == 1 and ord(decoded) == code_point else entity
+
+
+def inline_literal_spans(tokens):
+    """Keep code, autolink text, and escaped ampersands literal during entity decoding."""
+    for token, end in tokens:
+        if token["ticks"] is not None:
+            yield token.end(), end - len(token["ticks"])
+        elif token["escape"] == r"\&":
+            yield end - 1, end
+        elif token["autolink"] is not None:
+            yield token.start() + 1, end - 1
+
+
+def displayed_text(text, hidden, literal_spans, html_blocks=()):
+    """Decode each original visible span before joining it to its neighbors."""
+    hidden = sorted(hidden)
+    special = [(left, right, False) for left, right in literal_spans]
+    special.extend((left, right, True) for left, right in html_blocks)
+    words = []
+    start = 0
+    for left, right, raw_html in sorted(special):
+        words.extend(MARKDOWN_ENTITY_RE.sub(decode_markdown_entity, part)
+                     for part in unmasked_parts(text, start, left, hidden))
+        if raw_html:
+            words.extend(unescape(part) for part in unmasked_parts(text, left, right, hidden))
+        else:
+            value = remove_regions(text, left, right, hidden)
+            if value.startswith(" ") and value.endswith(" ") and value.strip(" "):
+                value = value[1:-1]
+            words.append(value)
+        start = right
+    words.extend(MARKDOWN_ENTITY_RE.sub(decode_markdown_entity, part)
+                 for part in unmasked_parts(text, start, len(text), hidden))
+    return "".join(words)
+
+
+def displayed_inline(text: str) -> tuple[str, bool]:
+    """Return the displayed words and presence of an image in inline Markdown."""
+    tokens, hidden, links = inline_markup(text, 0, len(text))
+    hidden.extend(token.span() for token, _ in tokens if token["tag"] is not None or token["comment"] is not None)
+    return displayed_text(text, hidden, inline_literal_spans(tokens)), any(link.image for link in links)
+
+
+def has_visible_label_text(label: str) -> bool:
+    """Require a visible base character in a textual link label."""
+    for character in label:
+        # Hangul fillers and the blank Braille cell have no visible glyph.
+        if character in "\u115f\u1160\u2800\u3164\uffa0":
+            continue
+        if unicodedata.category(character).startswith(("L", "N", "P", "S")):
+            return True
+    return False
+
+
+def has_visible_statement(text: str) -> bool:
+    shown, _ = displayed_inline(text)
+    return has_visible_label_text(shown)
+
+
+def heading_slug(title: str) -> str:
+    """Slug the heading's displayed text."""
+    words, _ = displayed_inline(title)
+    return slug(words)
+
+
+@lru_cache(maxsize=None)
+def anchors(path: Path) -> set[str]:
+    """Return Markdown heading anchors."""
+    values: set[str] = set()
+    counts: Counter[str] = Counter()
+    for title in scan_markdown(read(path)).anchor_titles:
+        base = heading_slug(title)
+        anchor = base
+        while anchor in values:
+            counts[base] += 1
+            anchor = f"{base}-{counts[base]}"
+        values.add(anchor)
+    return values
+
+
+def decode_link_markup(text: str) -> str:
+    """Decode escapes and entities in Markdown link destinations and titles."""
+    return LINK_MARKUP_RE.sub(
+        lambda match: match[0][1] if match["escape"] else decode_markdown_entity(match),
+        text,
+    )
+
+
+def resolve_link(
+    source: Path, target: str, *, failures: list[str] | None = None, line: int | None = None,
+) -> tuple[Path | None, str]:
+    """Resolve local Markdown link target and anchor."""
+    if target.startswith("<") and target.endswith(">"):
+        target = target[1:-1]
+    return resolve_destination(source, decode_link_markup(target), failures=failures, line=line)
+
+
+def resolve_destination(
+    source: Path, destination: str, *, failures: list[str] | None = None, line: int | None = None,
+) -> tuple[Path | None, str]:
+    """Resolve a scheme-free repository destination without changing its file name."""
+    if destination.startswith("//") or URL_SCHEME.match(destination):
+        return None, ""
+    before_anchor, _, fragment = destination.partition("#")
+    raw_path = before_anchor.partition("?")[0]
+    anchor = unquote(fragment)
+    try:
+        parts = [unquote(part, errors="strict") for part in raw_path.removeprefix("/").split("/")]
+        if not any(ord(char) < 32 for char in raw_path) and not any(
+            char in part for part in parts for char in "/\\\x00"
+        ):
+            root_relative = raw_path.startswith("/")
+            segments = [] if root_relative else list(source.parent.relative_to(ROOT).parts)
+            # Empty URL segments count when removing dot segments.
+            for part in parts:
+                if part == "..":
+                    if segments:
+                        segments.pop()
+                    elif not root_relative:
+                        if failures is not None:
+                            fail(failures, source, f"link target escapes repository: {destination!r}", line)
+                        return None, ""
+                elif part != ".":
+                    segments.append(part)
+            path = ROOT.joinpath(*segments) if raw_path else source
+            path = path.resolve()
+            try:
+                mode = path.stat().st_mode
+            except FileNotFoundError:
+                return path, anchor  # Missing destinations get the ordinary link-target diagnostic.
+            needs_directory = bool(raw_path) and parts[-1] in {"", ".", ".."}
+            if not needs_directory or S_ISDIR(mode):
+                return path, anchor
+    except (OSError, RuntimeError, ValueError):
+        pass
+    if failures is not None:
+        fail(failures, source, f"invalid local link destination: {destination!r}", line)
+    return None, ""
+
+
+def links(
+    path: Path, *, failures: list[str] | None = None,
+) -> list[tuple[int, str, str, Path | None, str]]:
+    """Return rendered inline Markdown links with their source line and destination."""
+    raw = read(path)
+    result = []
+    for link in scan_markdown(raw).inline_links:
+        if link.image and failures is None:
+            continue
+        number = raw.count("\n", 0, link.start) + 1
+        target, anchor = resolve_link(path, link.destination, failures=failures, line=number)
+        if target is not None and failures is not None and not check_link_target(
+            failures, path, link.destination, target, anchor, number,
+        ):
+            continue
+        if not link.image:
+            result.append((number, raw[link.label_start:link.label_end], link.destination, target, anchor))
+    return result
+
+
+class HTMLAttributes(HTMLParser):
+    """Collect destination and text attributes from an admitted HTML tag."""
+
+    def __init__(self):
+        super().__init__()
+        self.values: list[tuple[str, str]] = []
+
+    def handle_starttag(self, tag, attrs):
+        self.values.extend(
+            (name, value or "") for name, value in attrs
+            if name == "href" or (name in {"src", "title", "alt"} and value)
+        )
+
+
+def html_attributes(markdown: Markdown):
+    """Yield decoded HTML attributes with their source offsets."""
+    for start, tag in markdown.html_tags:
+        attributes = HTMLAttributes()
+        attributes.feed(tag)
+        for name, value in attributes.values:
+            yield start, name, value
+
+
+def html_links(path: Path, *, failures: list[str] | None = None) -> tuple[tuple[Path, str], ...]:
+    """Return HTML destinations and fragments for scope and duplicate checks."""
+    raw = read(path)
+    destinations = []
+    for start, name, value in html_attributes(scan_markdown(raw)):
+        if name not in {"href", "src"}:
+            continue
+        line = raw.count("\n", 0, start) + 1
+        target, anchor = resolve_destination(path, value.strip(" \t\r\n"), failures=failures, line=line)
+        if target is not None:
+            if failures is not None:
+                check_link_target(failures, path, value, target, anchor, line)
+            destinations.append((target, anchor))
+    return tuple(destinations)
+
+
+def html_link_targets(path: Path) -> set[Path]:
+    return {target for target, _ in html_links(path)}
+
+
+def other_link_offsets(markdown: Markdown) -> set[int]:
+    """Return HTML href and angle-bracket autolink offsets."""
+    return set(markdown.autolink_offsets) | {start for start, name, _ in html_attributes(markdown) if name == "href"}
+
+
+def html_anchor_spans(markdown: Markdown):
+    """Find complete HTML links contained in the same parsed inline block."""
+    opening = None
+    for start, tag in sorted(markdown.html_tags):
+        if HTML_NAME_RE.match(tag)[1].lower() != "a":
+            continue
+        if tag.startswith("</"):
+            end = start + len(tag)
+            if opening is not None and any(left <= opening < start and end <= right
+                                           for left, right in markdown.inline_spans):
+                yield opening, end
+            opening = None
+        else:
+            attributes = HTMLAttributes()
+            attributes.feed(tag)
+            opening = start if any(name == "href" for name, _ in attributes.values) else None
+
+
+def line_fields(markdown: Markdown) -> str:
+    """Expose field syntax at source offsets outside examples and links."""
+    hidden = [(link.start, link.end) for link in markdown.inline_links]
+    hidden.extend(html_anchor_spans(markdown))
+    hidden.extend(markdown.blockquote_spans)
+    return blank_regions(markdown.link_text, hidden)
+
+
+def inline_block_origins(markdown: Markdown) -> dict[int, int]:
+    """Map zero-based source lines to the start of their parsed inline content."""
+    text = markdown.structure
+    origins = {}
+    for start, end in markdown.inline_spans:
+        if start == end:
+            continue
+        first = text.count("\n", 0, start)
+        last = text.count("\n", 0, end - 1)
+        for line in range(first, last + 1):
+            origins.setdefault(line, start)
+    return origins
+
+
+def links_in_span(markdown: Markdown, start: int, end: int) -> list[InlineLink]:
+    """Find bracketed links parsed in this part of the original document."""
+    return [link for link in markdown.inline_links if not link.image and start <= link.start and link.end <= end]
+
+
+def exact_link_match(markdown: Markdown, start: int, end: int) -> InlineLink | None:
+    """Return a parsed link that fills the span apart from whitespace and comments."""
+    matches = links_in_span(markdown, start, end)
+    if len(matches) != 1:
+        return None
+    link = matches[0]
+    if markdown.structure[start:link.start].strip() or markdown.structure[link.end:end].strip():
+        return None
+    return link
+
+
+def tables(path: Path, *, section_name=None) -> list[tuple[list[str], list[tuple[int, list[str]]]]]:
+    """Parse simple Markdown tables with a required delimiter row."""
+    raw = read(path)
+    markdown = scan_markdown(raw)
+    start, end = 0, len(raw)
+    if section_name is not None:
+        span = section_span(markdown, section_name)
+        if span is None:
+            return []
+        start, end = span
+    first_line = len(raw[:start].splitlines()) + 1
+    result: list[tuple[list[str], list[tuple[int, list[str]]]]] = []
+    header: list[str] | None = None
+    rows: list[tuple[int, list[str]]] = []
+    separator_seen = False
+
+    lines = zip(raw[start:end].splitlines(), markdown.structure[start:end].splitlines())
+    for number, (line, shown) in enumerate(lines, start=first_line):
+        if number not in markdown.table_lines:
+            if header is not None and separator_seen:
+                result.append((header, rows))
+            header, rows, separator_seen = None, [], False
+            continue
+
+        spans = table_cell_spans(line)
+        cells = [shown[left:right].strip() for left, right in spans]
+        if header is None:
+            header = cells
+        elif not separator_seen:
+            if table_delimiter(cells) and len(cells) == len(header):
+                separator_seen = True
+            else:
+                header, rows, separator_seen = None, [], False
+        else:
+            rows.append((number, cells))
+
+    if header is not None and separator_seen:
+        result.append((header, rows))
+    return result
+
+
+def section_span(markdown: Markdown, name: str) -> tuple[int, int] | None:
+    """Return the body offsets of one named H2 section."""
+    headings = [heading for heading in markdown.headings if heading[0] <= 2]
+    matches = [index for index, (level, title, _, _) in enumerate(headings) if level == 2 and title == name]
+    if len(matches) != 1:
+        return None
+    index = matches[0]
+    length = len(markdown.structure)
+    start = headings[index][3]
+    if markdown.structure.startswith("\r\n", start):
+        start += 2
+    elif markdown.structure.startswith("\n", start):
+        start += 1
+    end = headings[index + 1][2] if index + 1 < len(headings) else length
+    return start, end
 
 
 def gr_normalize_heading(value: str) -> str:
@@ -1697,7 +1230,7 @@ def gr_normalize_heading(value: str) -> str:
 
 def gr_doc_headings(path: Path) -> list[str]:
     """Extract admitted Markdown, setext, README, and TeX headings."""
-    text = mask_code(read(path))
+    text = read(path) if path.suffix == ".tex" else mask_code(read(path))
     headings = [match.group(1).strip() for match in re.finditer(r"^#{1,6}\s+(.+?)\s*#*\s*$", text, re.MULTILINE)]
     lines = text.splitlines()
     for index in range(len(lines) - 1):
@@ -1713,7 +1246,7 @@ def gr_doc_headings(path: Path) -> list[str]:
 def gr_ccl_schedule_container(text: str, match: re.Match[str]) -> str | None:
     """Return exact CCL schedule bin/group from one declaration line."""
     line_end = text.find("\n", match.start())
-    declaration = text[match.start():line_end if line_end >= 0 else len(text)]
+    declaration = text[match.start():line_end if line_end >= 0 else len(text)].split("#", 1)[0]
     container = re.search(
         r"\b(?:in|at)\s+([A-Za-z_]\w*)\b", declaration, re.IGNORECASE
     )
@@ -1735,833 +1268,1418 @@ def gr_mask_c_literals(text: str) -> str:
     )
 
 
-def gr_occurrence_count(path: Path, locator_type: str, key: str, value: str, query: dict[str, str]) -> int:
-    """Count exact stable-locator targets in one local file."""
-    text = read(path)
-    escaped = re.escape(value)
-    if locator_type == "doc" and key == "section":
-        wanted = gr_normalize_heading(value)
-        return sum(gr_normalize_heading(item) == wanted for item in gr_doc_headings(path))
-    if locator_type == "ccl":
-        if key == "group":
-            pattern = rf"^\s*CCTK_[A-Z0-9_]+\s+{escaped}\s+type\s*="
-        elif key == "parameter":
-            pattern = (
-                rf"^\s*(?:(?:INT|REAL|KEYWORD|STRING|"
-                rf"CCTK_(?:BOOLEAN|INT|REAL|STRING))\s+|"
-                rf"{GR_PARAMETER_REFERENCE_PATTERN}\s+){escaped}\b"
-            )
-        elif key == "schedule":
-            pattern = rf"^\s*schedule(?:\s+group)?\s+{escaped}\b"
-        elif key == "storage":
-            pattern = rf"^\s*STORAGE:\s*[^\n]*\b{escaped}(?:\[\d+\])?(?=\s*(?:,|$))"
-        elif key == "implementation":
-            pattern = rf"^\s*IMPLEMENTS:\s*{escaped}\s*$"
-        elif key == "requirement":
-            pattern = rf"^\s*requires\s+{escaped}\s*$"
-        else:
-            return 0
-        matches = list(re.finditer(pattern, text, re.MULTILINE | re.IGNORECASE))
-        context = query.get("context")
-        if context:
-            if key != "schedule":
-                return 0
-            matches = [
-                match
-                for match in matches
-                if (gr_ccl_schedule_container(text, match) or "").casefold()
-                == context.casefold()
-            ]
-        return len(matches)
-    if locator_type == "build" and key == "field":
-        return len(re.findall(rf"^\s*{escaped}\s*=", text, re.MULTILINE))
-    if locator_type == "macro" and key == "name":
-        return len(re.findall(rf"^\s*#\s*define\s+{escaped}\b", text, re.MULTILINE))
-    if locator_type == "macro" and key == "include":
-        return len(re.findall(rf'^\s*#\s*include\s+[<"]{escaped}[>"]', text, re.MULTILINE))
-    if locator_type == "c" and key == "symbol":
-        symbol_text = (
-            gr_mask_c_literals(text)
-            if GR_PAGE_PREFIX == "grhaylid" else text
+TIER_BY_CLASS = {
+    "narrative": "primary-doc",
+    "declaration": "primary-code",
+    "build input": "primary-code",
+    "implementation": "primary-code",
+    "code and build inputs": "primary-code",
+    "shipped configuration": "primary-test",
+    "authored test input": "primary-test",
+    "checked-in companion configuration": "primary-test",
+    "test declaration": "primary-test",
+    "checked-in numeric observation": "generated-evidence",
+}
+MANIFEST_COLUMNS = ["Source ID", "Path or glob", "Provenance class", "Authority tier", "Status", "Ingest"]
+MAP_COLUMNS = ["Source or aggregate", "Glob pattern", "Authority tier", "Status", "Ingest", "Uncovered scope"]
+EVIDENCE_ROLES = {
+    "descriptive behavior", "normative rule", "scientific/interface requirement",
+    "CI behavior", "generated evidence",
+}
+NEIGHBOR_TYPES = "Depends on|Implements|Validated by|Example|Contrasts with|See also"
+COMMON_GUIDANCE = {WIKI / name for name in (
+    "SCHEMA.md", "workflows.md", "lint/CHECKS.md", "computational-physics-language.md",
+)}
+FINDING_KINDS = {"hazard", "lifecycle-ambiguity", "provenance-ambiguity", "unresolved-limit"}
+SELECTOR = ["Branch", "Exclusive evidence scope", "Start here"]
+PUBLICATION = {"ready", "unpublished"}
+TOKEN = r"`([^`\n]+)`"
+ISSUE = r"(?:CONTR|GRH|GID)-[0-9]{4}"
+LIVING_STATES = {"living", "frozen", "frozen-historical"}
+INGEST_STATES = {"registered", "partial", "ingested"}
+APPLICABILITY_HEADER = {"Mode", "Variant", "Applicability"}
+NAMESPACE_FOUNDATION = {"index.md", "SCHEMA.md", "lint/CHECKS.md", "catalog.md", "source-map.md"}
+
+
+@dataclass(frozen=True)
+class Branch:
+    tree: str
+    namespace: str
+    issue_prefix: str
+    pages: frozenset[str]
+    claim_statuses: frozenset[str] = frozenset()
+    claim_kinds: frozenset[str] = frozenset()
+    modes: frozenset[str] = frozenset()
+
+    @property
+    def root(self) -> Path:
+        return ROOT / self.tree
+
+    @property
+    def wiki(self) -> Path:
+        return WIKI / self.namespace
+
+    @property
+    def manifest(self) -> Path:
+        return ROOT / "raw" / self.namespace / "SOURCES.md"
+
+    @property
+    def source_id(self) -> str:
+        return rf"{self.tree.lower()}-[a-z0-9]+(?:-[a-z0-9]+)*"
+
+    @property
+    def support(self) -> set[str]:
+        return {name for name in self.pages if "/" not in name and name != "index.md"} | {"lint/CHECKS.md"}
+
+    @property
+    def leaves(self) -> set[Path]:
+        return {self.wiki / name for name in self.pages - self.support if Path(name).name != "index.md"}
+
+
+BRANCHES = (
+    Branch(
+        "IllinoisGRMHD", "", "CONTR",
+        frozenset(GLOBAL_WIKI | {
+            f"{topic}/{child}"
+            for topic, children in BRANCH_CHILDREN.items()
+            for child in children | {"index.md"}
+        }),
+    ),
+    Branch(
+        "GRHayLHD", "grhaylhd", "GRH", frozenset(GR_TARGET),
+        frozenset(GR_CLAIM_STATUSES), frozenset(GR_CLAIM_KINDS), frozenset(GR_APPLICABILITY),
+    ),
+    Branch(
+        "GRHayLID", "grhaylid", "GID", frozenset(GID_TARGET),
+        frozenset(GID_CLAIM_STATUSES), frozenset(GID_CLAIM_KINDS), frozenset(GID_APPLICABILITY),
+    ),
+)
+
+
+@dataclass(frozen=True)
+class Source:
+    pattern: str
+    provenance: str
+    tier: str
+    status: str
+    ingest: str
+    members: frozenset[str]
+
+    def member_class(self, member: str) -> str:
+        if self.provenance == "code and build inputs":
+            return "build input" if Path(member).name == "make.code.defn" else "implementation"
+        return self.provenance
+
+
+def size(text: str) -> int:
+    return len(text.encode("utf-8"))
+
+
+def local_file(path: Path, parent: Path) -> bool:
+    return path.is_file() and inside(path, parent)
+
+
+def require_table(failures, path, columns, width, *, optional=False, section_name=None):
+    """Read exactly one table with the requested columns and check its rows."""
+    matches = [rows for head, rows in tables(path) if head == columns]
+    if optional and not matches:
+        return []
+    scoped = (matches if section_name is None else
+              [rows for head, rows in tables(path, section_name=section_name) if head == columns])
+    if len(matches) != 1 or len(scoped) != 1:
+        where = f" in {section_name}" if section_name is not None else ""
+        fail(failures, path, f"expected one table with columns {' | '.join(columns)}{where}")
+        return []
+    raw = read(path)
+    lines = raw.splitlines()
+    spans = scan_markdown(raw).table_spans
+    valid = []
+    for number, cells in scoped[0]:
+        if len(cells) != len(columns) or any(not cell for cell in cells) or len(spans.get(number, ())) != len(columns):
+            fail(failures, path, "malformed table row or empty cell", number)
+            continue
+        if size(lines[number - 1]) > width:
+            fail(failures, path, f"table row exceeds {width} UTF-8 bytes", number)
+        valid.append((number, cells))
+    return valid
+
+
+def check_text(failures, path):
+    data = path.read_bytes()
+    if not data.endswith(b"\n"):
+        fail(failures, path, "missing final newline")
+    try:
+        raw = data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        fail(failures, path, f"invalid UTF-8: {error}")
+        return False
+    previous_blank = False
+    markdown = scan_markdown(raw)
+    if path.suffix == ".md":
+        for number in markdown.reference_lines:
+            fail(failures, path, "use an inline Markdown link instead of a link reference definition", number)
+        for number in markdown.empty_link_labels:
+            fail(failures, path, "inline link requires a visible label or image", number)
+        for number in sorted(markdown.overwide_rows):
+            fail(failures, path, "table row has more cells than the header", number)
+    wikilink_text = blank_regions(
+        markdown.link_text,
+        [
+            span
+            for link in markdown.inline_links
+            if not link.image
+            for span in ((link.start, link.label_start), (link.label_end, link.end))
+        ],
+    ) if path.suffix == ".md" else markdown.link_text
+    lines = zip(raw.splitlines(), wikilink_text.splitlines(), markdown.scope.splitlines())
+    for number, (line, masked, visible) in enumerate(lines, 1):
+        if line.rstrip(" \t") != line:
+            fail(failures, path, "trailing horizontal whitespace", number)
+        if path.suffix != ".md":
+            continue
+        if inside(path, WIKI) and size(line) > 1_000:
+            fail(failures, path, "wiki line exceeds 1,000 UTF-8 bytes", number)
+        if inside(path, WIKI) and not line and previous_blank:
+            fail(failures, path, "consecutive blank lines", number)
+        previous_blank = not line
+        if re.search(r"\[\[[^\]]+\]\]", masked):
+            fail(failures, path, "Obsidian wikilink found", number)
+        if re.search(r"\b(?:TODO|TBD|PLACEHOLDER|XX-XX-XXXX)\b", line, re.IGNORECASE):
+            fail(failures, path, "unfilled template marker", number)
+        if re.search(r"\b(?:\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4})\b", line):
+            fail(failures, path, "volatile date literal found", number)
+        if re.search(
+            r"\b(?:Last (?:reviewed|reconciled|checked|audited)|Dimensions|Resolution locator|"
+            r"Executed check|Validation)[ \t]*:", visible
+        ) or re.search(
+            r"\|\s*(?:Review date|Last check|Opened|Resolved|Resolution locator)\s*\|", visible
+        ):
+            fail(failures, path, "volatile maintenance or execution field", number)
+        if FINGERPRINT_VALUE_RE.search(line) or re.search(
+            r"\|\s*(?:Mtime|Hash|Digest)\s*\||\b(?:mtime|modification[- ]time)\s*[:=]\s*\S+",
+            line, re.IGNORECASE,
+        ):
+            fail(failures, path, "stored source fingerprint or modification time", number)
+    return True
+
+
+def check_inventory(failures):
+    expected = {AGENTS, Path(__file__).resolve()}
+    required = set(expected)
+    for branch in BRANCHES:
+        expected.add(branch.manifest)
+        expected.update(branch.wiki / name for name in branch.pages)
+        required.add(branch.manifest)
+        mandatory = NAMESPACE_FOUNDATION if branch.namespace else branch.pages
+        required.update(branch.wiki / name for name in mandatory)
+    actual = {path for area in (WIKI, ROOT / "raw") for path in area.rglob("*")
+              if path.is_file() or path.is_symlink()}
+    for path in sorted(required):
+        if not path.exists():
+            fail(failures, path, "required KB node missing")
+    for path in sorted(actual - expected):
+        fail(failures, path, "unexpected file outside exact KB inventory")
+        if "magnetic" in rel(path).casefold() and inside(path, WIKI / "grhaylhd"):
+            fail(failures, path, "Magnetics branch forbidden for GRHayLHD")
+    for path in sorted(required | (actual & expected)):
+        if not local_file(path, ROOT) or path.is_symlink():
+            fail(failures, path, "required KB node must be a local regular file")
+    for path in sorted(ROOT.glob("*.md")):
+        if path.name in {"AGENTS.md", "README.md", "CITATION.md"} | COMMISSIONED:
+            continue
+        if re.fullmatch(r"(?:plan|tasks?)(?:\d+|[._-].*)?", path.stem.casefold()) or re.search(
+            r"(?:^|[_-])(?:audit|report|scan|rank|log)(?:[_.-]|$)", path.name, re.IGNORECASE,
+        ):
+            fail(failures, path, "uncommissioned root maintenance artifact")
+    return expected
+
+
+def check_link_target(failures, path, destination, target, anchor, number):
+    """Check a resolved local destination before using it for navigation."""
+    if not inside(target, ROOT):
+        fail(failures, path, f"link target escapes repository: {destination}", number)
+        return False
+    if not target.exists():
+        fail(failures, path, f"link target missing: {destination}", number)
+        return False
+    if anchor:
+        try:
+            known_anchor = target.is_file() and anchor in anchors(target)
+        except (OSError, UnicodeError):
+            fail(failures, path, f"unable to read link anchor target as UTF-8: {destination}", number)
+            return False
+        if not known_anchor:
+            fail(failures, path, f"link anchor missing: {destination}", number)
+            return False
+    if target.parent == ROOT and target.name in COMMISSIONED:
+        fail(failures, path, f"coordination artifact enters KB routing: {target.name}", number)
+        return False
+    return True
+
+
+def check_links(failures, files):
+    graph = defaultdict(set)
+    for path in sorted(files):
+        html_links(path, failures=failures)
+        for _, _, _, target, _ in links(path, failures=failures):
+            if target is not None:
+                graph[path].add(target)
+    return graph
+
+
+def file_inventory(failures, branch):
+    git = subprocess.run(
+        ["git", "ls-files", "-z", "--", branch.tree], cwd=ROOT,
+        capture_output=True, text=True, check=False,
+    )
+    if git.returncode:
+        fail(failures, branch.manifest, f"tracked source inventory unavailable: {git.stderr.strip()}")
+        return set()
+    tracked = set(filter(None, git.stdout.split("\0")))
+    if not tracked:
+        fail(failures, branch.manifest, "empty tracked source inventory")
+    if branch.namespace:
+        rg = subprocess.run(
+            ["rg", "--files", "--null", branch.tree], cwd=ROOT,
+            capture_output=True, text=True, check=False,
         )
-        pattern = rf"^\s*(?!if\b|for\b|while\b|switch\b)(?:[A-Za-z_]\w*[\s*]+)+{escaped}\s*\([^;]*\)\s*\{{"
-        return len(re.findall(pattern, symbol_text, re.MULTILINE))
-    if locator_type == "c" and key == "call":
-        function = query.get("function")
-        if not function:
-            return 0
-        masked = gr_mask_c_literals(text)
-        function_start = re.search(
-            rf"^\s*(?:[A-Za-z_]\w*[\s*]+)+{re.escape(function)}"
-            rf"\s*\([^;]*\)\s*\{{",
-            masked,
-            re.MULTILINE,
+        if rg.returncode not in {0, 1}:
+            fail(failures, branch.manifest, f"rg --files failed: {rg.stderr.strip()}")
+        visible = set(filter(None, rg.stdout.split("\0")))
+        for member in sorted(visible - tracked):
+            fail(failures, ROOT / member, "visible untracked source is outside the registry")
+        for member in sorted(tracked - visible):
+            fail(failures, ROOT / member, "tracked source is outside the visible inventory")
+    for member in sorted(tracked):
+        if not local_file(ROOT / member, branch.root) or (ROOT / member).is_symlink():
+            fail(failures, ROOT / member, "tracked source is missing or not a contained regular file")
+    return tracked
+
+
+def valid_pattern(pattern, tree):
+    parts = pattern.split("/")
+    return (
+        len(parts) >= 2 and parts[0] == tree
+        and all(part not in {"", ".", ".."} for part in parts)
+        and all("**" not in part or part == "**" for part in parts)
+        and bool(re.fullmatch(r"(?:[\w./*?+-]|\[[!\w.+-]+\])+", pattern))
+    )
+
+
+def known_class(branch, member):
+    """Return the local evidence class implied by a tracked file's role."""
+    path = Path(member)
+    parts = path.parts
+    if path.name == "README" or path.suffix in {".md", ".tex"}:
+        return "narrative"
+    if path.name == "make.code.defn" and parts[1] == "src":
+        return "build input"
+    if branch.namespace != "grhaylid":
+        if parts[1:] == ("test", "test.ccl"):
+            return "test declaration"
+        if path.suffix == ".par" and parts[1] == "par":
+            return "shipped configuration"
+        if path.suffix == ".par" and parts[1] == "test":
+            return "authored test input" if len(parts) == 3 else "checked-in companion configuration"
+        if path.suffix in {".asc", ".tsv"} and len(parts) >= 4 and parts[1] == "test":
+            return "checked-in numeric observation"
+    if path.suffix == ".ccl" and len(parts) == 2:
+        return "declaration"
+    if path.suffix in {".c", ".h"} and parts[1] == "src":
+        return "implementation"
+    return None
+
+
+def check_registry(failures, branch):
+    path = branch.manifest
+    tracked = file_inventory(failures, branch)
+    records, owners = {}, {}
+    for number, row in require_table(failures, path, MANIFEST_COLUMNS, 450):
+        source_id, pattern, provenance, tier, status, ingest = row
+        sid = re.fullmatch(rf"`({branch.source_id})`", source_id)
+        glob = re.fullmatch(TOKEN, pattern)
+        if sid is None or glob is None or not valid_pattern(glob[1], branch.tree):
+            fail(failures, path, "invalid source ID or escaping/malformed pattern", number)
+            continue
+        identifier, pattern = sid[1], glob[1]
+        if identifier in records:
+            fail(failures, path, f"duplicate source ID: {identifier}", number)
+            continue
+        if (TIER_BY_CLASS.get(provenance) != tier or status not in LIVING_STATES
+                or ingest not in INGEST_STATES
+                or (branch.namespace and provenance == "code and build inputs")):
+            fail(failures, path, "invalid provenance, authority tier, lifecycle, or ingest", number)
+            continue
+        try:
+            matches = sorted(ROOT.glob(pattern))
+        except (OSError, ValueError, NotImplementedError) as error:
+            fail(failures, path, f"invalid source pattern: {error}", number)
+            continue
+        members = set()
+        for match in matches:
+            if not inside(match, branch.root):
+                fail(failures, path,
+                     f"source pattern escapes or cannot be resolved within {branch.tree}: {match.name}", number)
+                continue
+            if branch.namespace == "grhaylid" and not match.is_file():
+                fail(failures, path, f"GRHayLID pattern also matches non-file: {rel(match)}", number)
+            member = match.relative_to(ROOT).as_posix()
+            if member in tracked and match.is_file() and not match.is_symlink():
+                members.add(member)
+        if not members:
+            fail(failures, path, f"source pattern covers no tracked regular files: {pattern}", number)
+        if len(members) == 1 and pattern not in members:
+            fail(failures, path, f"singleton registration needs an exact path: {pattern}", number)
+        record = Source(pattern, provenance, tier, status, ingest, frozenset(members))
+        records[identifier] = record
+        for member in sorted(members):
+            if record.member_class(member) != known_class(branch, member):
+                fail(failures, path, f"wrong provenance class for {member}", number)
+            if member in owners:
+                fail(failures, path, f"overlapping source registrations for {member}", number)
+            owners[member] = identifier
+    for member in sorted(tracked - owners.keys()):
+        fail(failures, path, f"tracked path is unregistered: {member}")
+    return records, owners
+
+
+def check_aliases(failures, branch, records, owners):
+    path = branch.manifest
+    markdown = scan_markdown(read(path))
+    aliases = set()
+    columns = ["Former ID", "Canonical ID", "Original path", "Recheck"]
+    for number, row in require_table(failures, path, columns, 450, optional=bool(branch.namespace)):
+        former = re.fullmatch(rf"`({branch.source_id})`", row[0])
+        canonical = re.fullmatch(TOKEN, row[1])
+        original = re.fullmatch(TOKEN, row[2])
+        if (former is None or canonical is None or original is None
+                or former[1] in aliases or former[1] in records
+                or canonical[1] not in records or owners.get(original[1]) != canonical[1]):
+            fail(failures, path, "invalid, duplicate, or misowned source alias", number)
+            continue
+        aliases.add(former[1])
+        rechecks = [resolve_link(path, link.destination)
+                    for link in links_in_span(markdown, *markdown.table_spans[number][3])]
+        if not rechecks or any(
+            not anchor or target not in branch.leaves | {branch.wiki / "contradictions.md"}
+            for target, anchor in rechecks
+        ):
+            fail(failures, path, "source alias needs a scoped defining section for recheck", number)
+    return aliases
+
+
+def check_source_map(failures, branch, records):
+    path = branch.wiki / "source-map.md"
+    aggregates = {sid: record for sid, record in records.items() if len(record.members) > 1}
+    seen = set()
+    for number, row in require_table(failures, path, MAP_COLUMNS, 450):
+        identifier = row[0].strip("`")
+        record = aggregates.get(identifier)
+        if record is None or identifier in seen or row[:5] != [
+            f"`{identifier}`", f"`{record.pattern}`", record.tier, record.status, record.ingest,
+        ]:
+            fail(failures, path, "aggregate row must match one multi-file manifest record", number)
+        seen.add(identifier)
+    for identifier in sorted(aggregates.keys() - seen):
+        fail(failures, path, f"missing aggregate row: {identifier}")
+
+
+LOCATOR_KEYS = {
+    "doc": {"section"},
+    "ccl": {"group", "parameter", "schedule", "storage", "implementation",
+            "requirement", "inherits", "uses-include", "function-prototype",
+            "uses-function", "schedule-alias"},
+    "build": {"field"},
+    "c": {"symbol", "call", "prototype", "enum"},
+    "macro": {"name", "include", "ifndef"},
+    "par": {"parameter", "file"},
+    "test": {"case", "commented-case", "setting", "file"},
+    "oracle": {"dataset", "file"},
+}
+CCL_FILES = {
+    "interface.ccl": {"implementation", "group", "inherits", "uses-include",
+                      "function-prototype", "uses-function"},
+    "schedule.ccl": {"storage", "schedule", "schedule-alias"},
+    "param.ccl": {"parameter"},
+    "configuration.ccl": {"requirement"},
+}
+LOCATOR_RE = re.compile(r"([a-z]+):([^#?]+)#([^#?]+)(?:\?([^#?]+))?")
+
+
+def is_typed_locator(literal: str) -> bool:
+    """Recognize a locator of a supported type, not a URL with a fragment."""
+    match = LOCATOR_RE.fullmatch(literal)
+    return match is not None and match[1] in LOCATOR_KEYS
+
+
+IDENT = r"[A-Za-z_]\w*"
+
+
+def locator_admitted(branch, target, provenance, scheme, key, value):
+    if key not in LOCATOR_KEYS.get(scheme, set()):
+        return False
+    if scheme == "ccl":
+        if provenance != "declaration" or key not in CCL_FILES.get(target.name, set()):
+            return False
+        if branch.namespace == "grhaylid" and key in {"group", "storage"}:
+            return key == "storage" and value in {"HydroBase::temperature", "HydroBase::Y_e"}
+        return True
+    if scheme == "c":
+        return provenance == "implementation" and (
+            target.suffix == ".h" if key in {"prototype", "enum"} else target.suffix in {".c", ".h"}
         )
-        if function_start is None:
-            return 0
-        depth = 1
-        body_end = len(masked)
-        for index in range(function_start.end(), len(masked)):
-            if masked[index] == "{":
-                depth += 1
-            elif masked[index] == "}":
-                depth -= 1
-                if depth == 0:
-                    body_end = index
-                    break
-        return len(re.findall(
-            rf"\b{escaped}\s*\(", masked[function_start.end():body_end]
-        ))
-    if locator_type == "par" and key == "parameter":
-        return len(re.findall(rf"^\s*{escaped}\s*=", text, re.MULTILINE | re.IGNORECASE))
-    if locator_type == "par" and key == "file" and value == "file":
-        return 1
-    if locator_type == "test" and key == "case":
-        return len(re.findall(rf"^\s*TEST\s+{escaped}\b", text, re.MULTILINE | re.IGNORECASE))
-    if locator_type == "oracle" and key == "dataset":
-        return len(re.findall(rf"(?:^|\s)(?:dataset|name)\s*[:=]\s*{escaped}(?:\s|$)", text, re.MULTILINE | re.IGNORECASE))
-    if locator_type == "oracle" and key == "file" and value == "file":
-        return 1
+    if scheme == "macro":
+        return provenance == "implementation" and target.suffix in {".c", ".h"}
+    if scheme == "build":
+        return provenance == "build input" and value in {"SRCS", "SUBDIRS"}
+    if scheme == "doc":
+        return provenance == "narrative"
+    if scheme == "par":
+        return target.suffix == ".par" and provenance in {
+            "shipped configuration", "authored test input", "checked-in companion configuration",
+        }
+    if scheme == "test":
+        return provenance == "test declaration" and target == branch.root / "test/test.ccl"
+    return provenance == "checked-in numeric observation" and target.suffix in {".asc", ".tsv"}
+
+
+def locator_query(raw, scheme, key):
+    if not raw:
+        return {} if scheme != "c" or key != "call" else None
+    if scheme == "c" and key == "call":
+        match = re.fullmatch(rf"function=({IDENT})", raw)
+        return {"function": match[1]} if match else None
+    if scheme == "ccl" and key == "schedule":
+        match = re.fullmatch(rf"context=({IDENT})", raw)
+        if match:
+            return {"context": match[1]}
+    if scheme in {"doc", "ccl", "build", "par", "test"} and key not in {"file", "setting"}:
+        match = re.fullmatch(r"occurrence=([1-9][0-9]{0,8})", raw)
+        if match:
+            return {"occurrence": int(match[1])}
+    return None
+
+
+def definition_pattern(name, terminator):
+    return (
+        rf"^[ \t]*(?!(?:if|for|while|switch|return)\b)"
+        rf"(?:{IDENT}[ \t\n*]+)+{name}[ \t\n]*\([^;{{}}]*?\)[ \t\n]*{terminator}"
+    )
+
+
+def c_occurrences(text, key, escaped, query):
+    if key == "enum":
+        return len(re.findall(rf"\benum[ \t\n]+{escaped}[ \t\n]*\{{", text))
+    if key == "prototype":
+        return len(re.findall(definition_pattern(escaped, ";"), text, re.MULTILINE))
+    if key == "symbol":
+        return len(re.findall(definition_pattern(escaped, r"\{"), text, re.MULTILINE))
+    starts = list(re.finditer(
+        definition_pattern(re.escape(query["function"]), r"\{"), text, re.MULTILINE,
+    ))
+    if len(starts) != 1:
+        return 0
+    start = starts[0].end()
+    depth = 1
+    for brace in re.finditer(r"[{}]", text[start:]):
+        depth += 1 if brace[0] == "{" else -1
+        if depth == 0:
+            return len(re.findall(rf"\b{escaped}[ \t\n]*\(", text[start:start + brace.start()]))
     return 0
 
 
-def gr_resolve_locator(
-    failures: list[str], locator: str, owners: dict[str, str],
-    expected_source: str | None, source_path: Path, line: int | None = None,
-) -> bool:
-    """Resolve one typed locator and enforce registry ownership/uniqueness."""
-    locator_types = "|".join(re.escape(item) for item in GR_LOCATOR_TYPES)
-    match = re.fullmatch(
-        rf"({locator_types}):({re.escape(GR_TREE_NAME)}/[^#?]+)"
-        rf"#([^?]+)(?:\?(.*))?",
-        locator,
-    )
-    if match is None:
-        gr_fail(failures, "GRH040", source_path, f"malformed typed locator: {locator}", line)
-        return False
-    locator_type, relative, fragment, query_text = match.groups()
-    target = (ROOT / relative).resolve()
-    if not target.is_file() or not inside(target, GR_ROOT):
-        gr_fail(failures, "GRH041", source_path, f"locator path missing/outside scope: {relative}", line)
-        return False
-    owner = owners.get(relative)
-    if owner is None:
-        gr_fail(failures, "GRH041", source_path, f"locator path is unregistered: {relative}", line)
-        return False
-    if expected_source is not None and owner != expected_source:
-        gr_fail(failures, "GRH041", source_path, f"locator owned by {owner}, not {expected_source}", line)
-        return False
-    query: dict[str, str] = {}
-    if query_text:
-        for item in query_text.split("&"):
-            if "=" not in item:
-                gr_fail(failures, "GRH040", source_path, f"malformed locator query: {locator}", line)
-                return False
-            key, value = item.split("=", 1)
-            if key in query or key not in {"occurrence", "context", "function"} or not value:
-                gr_fail(failures, "GRH040", source_path, f"invalid locator query: {locator}", line)
-                return False
-            query[key] = value
-    if fragment == "file":
-        key, value = "file", "file"
-    elif "=" in fragment:
-        key, value = fragment.split("=", 1)
-        if key == "file":
-            gr_fail(
-                failures, "GRH040", source_path,
-                f"file qualifier must be exact '#file': {locator}", line,
+def ccl_occurrences(text, key, escaped, query):
+    patterns = {
+        "group": rf"CCTK_[A-Z0-9_]+[ \t]+{escaped}[ \t]+type[ \t]*=",
+        "parameter": (
+            rf"(?:(?:USES|EXTENDS)[ \t]+)?(?:INT|REAL|KEYWORD|STRING|"
+            rf"CCTK_(?:BOOLEAN|INT|REAL|STRING))[ \t]+{escaped}\b"
+        ),
+        "schedule": rf"schedule[ \t]+(?:group[ \t]+)?{escaped}\b",
+        "storage": rf"STORAGE:[ \t]*(?:[^#\r\n]*,[ \t]*)?{escaped}(?:\[\d+\])?(?=[ \t]*(?:,|#|$))",
+        "implementation": rf"IMPLEMENTS:[ \t]*{escaped}[ \t]*(?:#.*)?$",
+        "requirement": rf"requires[ \t]+{escaped}[ \t]*(?:#.*)?$",
+        "inherits": rf"inherits:[ \t]*{escaped}[ \t]*(?:#.*)?$",
+        "uses-include": rf"USES[ \t]+INCLUDE:[ \t]*{escaped}[ \t]*(?:#.*)?$",
+        "function-prototype": rf"CCTK_\w+[ \t]+FUNCTION[ \t]+{escaped}[ \t]*\(",
+        "uses-function": rf"USES[ \t]+FUNCTION[ \t]+{escaped}[ \t]*(?:#.*)?$",
+        "schedule-alias": rf"schedule[ \t]+[^#\r\n]*\bas[ \t]+{escaped}\b",
+    }
+    matches = list(re.finditer(r"^[ \t]*" + patterns[key], text, re.MULTILINE | re.IGNORECASE))
+    if "context" in query:
+        return sum(
+            (gr_ccl_schedule_container(text, match) or "").casefold() == query["context"].casefold()
+            for match in matches
+        )
+    return len(matches)
+
+
+@lru_cache(maxsize=None)
+def source_text(path):
+    return read(path)
+
+
+def gr_occurrence_count(path, scheme, key, value, query):
+    """Count active, exact occurrences within the selected local source."""
+    text = source_text(path)
+    escaped = re.escape(value)
+    if key == "file":
+        return 1
+    if scheme == "doc":
+        wanted = gr_normalize_heading(value)
+        return sum(gr_normalize_heading(item) == wanted for item in gr_doc_headings(path))
+    if scheme == "ccl":
+        return ccl_occurrences(text, key, escaped, query)
+    if scheme == "c":
+        return c_occurrences(gr_mask_c_literals(text), key, escaped, query)
+    if scheme == "macro":
+        masked = gr_mask_c_literals(text)
+        if key == "include":
+            matches = re.finditer(
+                rf'^[ \t]*#[ \t]*include[ \t]*(?:<{escaped}>|"{escaped}")[ \t]*(?://.*|/\*.*)?$',
+                text, re.MULTILINE,
             )
-            return False
+            return sum("#" in masked[match.start():match.end()] for match in matches)
+        directive = "define" if key == "name" else "ifndef"
+        return len(re.findall(rf"^[ \t]*#[ \t]*{directive}[ \t]+{escaped}\b", masked, re.MULTILINE))
+    if scheme == "build":
+        return len(re.findall(rf"^[ \t]*{escaped}[ \t]*=", text, re.MULTILINE))
+    if scheme == "par":
+        pattern = rf"^[ \t]*{escaped}[ \t]*="
+    elif scheme == "test":
+        if key == "setting":
+            if value not in {"ABSTOL", "RELTOL"}:
+                return 0
+            active = re.sub(r"#[^\n]*", "", text)
+            # Top-level tolerance settings exclude settings inside TEST braces.
+            top_level = re.sub(r"\{[^{}]*\}", "", active)
+            return len(re.findall(rf"^[ \t]*{escaped}[ \t]+\S+", top_level, re.MULTILINE | re.IGNORECASE))
+        comment = r"\#[ \t]*" if key == "commented-case" else ""
+        return len(re.findall(rf"^[ \t]*{comment}(?i:TEST)[ \t]+{escaped}[ \t]*(?:\{{|#|$)", text, re.MULTILINE))
     else:
-        gr_fail(failures, "GRH040", source_path, f"malformed locator qualifier: {locator}", line)
-        return False
-    if key not in GR_LOCATOR_ADMITTED[locator_type] or not value:
-        gr_fail(failures, "GRH040", source_path, f"qualifier not admitted for {locator_type}: {fragment}", line)
-        return False
-    if set(query) - GR_LOCATOR_QUERIES[(locator_type, key)]:
-        gr_fail(failures, "GRH040", source_path, f"query not admitted for qualifier: {locator}", line)
-        return False
-    if locator_type == "ccl" and "context" in query and "occurrence" in query:
-        gr_fail(failures, "GRH040", source_path, f"context and occurrence are mutually exclusive: {locator}", line)
-        return False
-    count = gr_occurrence_count(target, locator_type, key, value, query)
-    occurrence = query.get("occurrence")
-    if occurrence:
-        if not occurrence.isdigit() or int(occurrence) < 1 or int(occurrence) > count:
-            gr_fail(failures, "GRH042", source_path, f"locator occurrence does not resolve: {locator}", line)
-            return False
-        count = 1
-    if count != 1:
-        adjective = "unresolved" if count == 0 else "non-unique"
-        gr_fail(failures, "GRH042", source_path, f"{adjective} typed locator: {locator}", line)
-        return False
-    return True
+        pattern = rf"(?:^|\s)(?:dataset|name)[ \t]*[:=][ \t]*{escaped}(?:\s|$)"
+    return len(re.findall(pattern, text, re.MULTILINE | re.IGNORECASE))
 
 
-def gr_pages(failures: list[str], live: dict[str, Path]) -> None:
-    """Validate namespaced page inventory, metadata, and leaf/router schema."""
-    for missing in sorted(GR_FOUNDATION - set(live)):
-        gr_fail(failures, "GRH010", GR_WIKI / missing, "required foundation page missing")
-    for extra in sorted(set(live) - GR_TARGET):
-        gr_fail(failures, "GRH010", GR_WIKI / extra, "page outside exact target tree")
-    for name, path in sorted(live.items()):
-        if GR_FORBID_MAGNETIC_NAMES and "magnetic" in name.casefold():
-            gr_fail(failures, "GRH011", path, "Magnetics branch forbidden for GRHayLHD")
-        status, reviewed = gr_metadata(path)
-        if status not in GR_PAGE_STATUSES:
-            gr_fail(failures, "GRH012", path, f"invalid or missing page status: {status}")
-        if status == "router":
-            if reviewed != "n/a":
-                gr_fail(failures, "GRH012", path, "router review date must be n/a")
-        elif not valid_date(reviewed or ""):
-            gr_fail(failures, "GRH012", path, f"invalid review date: {reviewed}")
-        is_domain_leaf = name not in {
-            "SCHEMA.md", "lint/CHECKS.md", "catalog.md", "source-map.md",
-            "workflows.md", "contradictions.md", "glossary.md",
-        } and not name.endswith("/index.md") and name != "index.md"
-        raw_text = read(path)
-        text = mask_code(raw_text)
-        if is_domain_leaf:
-            raw_lines = raw_text.splitlines()
-            masked_lines = text.splitlines()
-            atx_h1_count = len(re.findall(
-                r"^[ ]{0,3}#(?!#)(?:[ \t]+.*)?$", text, re.MULTILINE
-            ))
-            setext_h1_count = sum(
-                bool(masked_lines[index].strip())
-                and bool(re.fullmatch(
-                    r"[ ]{0,3}=+[ \t]*", masked_lines[index + 1]
-                ))
-                for index in range(len(masked_lines) - 1)
-            )
-            h1_count = atx_h1_count + setext_h1_count
-            up_match = (
-                re.fullmatch(r"> Up: \[[^]]+\]\(([^)]+)\)", raw_lines[3])
-                if len(raw_lines) > 3 else None
-            )
-            up_is_valid = up_match is not None
-            if GR_PAGE_PREFIX == "grhaylid" and up_match is not None:
-                up_is_valid = (
-                    resolve_link(path, up_match.group(1))[0]
-                    == (path.parent / "index.md").resolve()
-                )
-            exact_leaf_preamble = (
-                len(raw_lines) >= 5
-                and h1_count == 1
-                and bool(re.fullmatch(r"#(?!#)\s+.+", raw_lines[0]))
-                and raw_lines[1] == ""
-                and bool(re.fullmatch(
-                    r"> Page status: (?:draft|reviewed) · Last reviewed: "
-                    r"\d{2}-\d{2}-\d{4}",
-                    raw_lines[2],
-                ))
-                and up_is_valid
-                and raw_lines[4] == ""
-            )
-            if not exact_leaf_preamble:
-                gr_fail(
-                    failures, "GRH013", path,
-                    "leaf preamble disagrees with schema",
-                )
-            headings = [match.group(1).strip() for match in re.finditer(r"^##\s+(.+?)\s*$", text, re.MULTILINE)]
-            if headings != GR_LEAF_SECTIONS:
-                gr_fail(failures, "GRH013", path, "leaf H2 sections disagree with schema")
-            for heading in GR_LEAF_SECTIONS:
-                if not section(text, heading):
-                    gr_fail(failures, "GRH013", path, f"leaf section is empty: {heading}")
-            if status not in {"draft", "reviewed"}:
-                gr_fail(failures, "GRH013", path, "leaf status must be draft or reviewed")
-            claim_header, claim_rows = table(path, "Claim ID")
-            if claim_header != ["Claim ID", "Claim", "Status", "Evidence", "Typed locator"]:
-                gr_fail(failures, "GRH014", path, "claim-evidence table columns do not match schema")
-            claim_ids: Counter[str] = Counter()
-            for number, row in claim_rows:
-                identifier = row[0].strip("` ") if row else ""
-                claim_ids[identifier] += 1
-                if (
-                    len(row) != 5 or any(not cell for cell in row)
-                    or not re.fullmatch(r"[A-Z][A-Z0-9-]*-\d+", identifier)
-                    or row[2] not in GR_CLAIM_STATUSES
-                ):
-                    gr_fail(failures, "GRH014", path, "invalid claim-evidence row", number)
-            for identifier, count in sorted(claim_ids.items()):
-                if count > 1:
-                    gr_fail(failures, "GRH014", path, f"duplicate Claim ID: {identifier}")
-            applicability_header, applicability_rows = table(path, "Applicability")
-            if not applicability_header or not applicability_rows:
-                gr_fail(
-                    failures, "GRH014", path,
-                    f"{GR_APPLICABILITY_LABEL}-applicability table missing or empty",
-                )
-            for number, row in applicability_rows:
-                if not row or row[0] not in GR_APPLICABILITY:
-                    gr_fail(
-                        failures, "GRH014", path,
-                        f"invalid {GR_APPLICABILITY_LABEL} applicability", number,
-                    )
-        elif name.endswith("index.md") or name == "index.md":
-            if GR_PAGE_PREFIX == "grhaylid":
-                router_h1s = re.findall(
-                    r"^[ ]{0,3}#(?!#)[ \t]+\S.*$", text, re.MULTILINE
-                )
-                if len(router_h1s) != 1:
-                    gr_fail(
-                        failures, "GRH015", path,
-                        "router must contain exactly one nonempty H1",
-                    )
-            if status != "router":
-                gr_fail(failures, "GRH015", path, "router must use router status")
-            up_matches = [
-                match
-                for line in read(path).splitlines()
-                for match in [re.fullmatch(r"> Up: \[[^]]+\]\(([^)]+)\)", line)]
-                if match is not None
-            ]
-            up_target = resolve_link(path, up_matches[0].group(1))[0] if len(up_matches) == 1 else None
-            valid_up = (
-                up_target == AGENTS.resolve()
-                if name == "index.md"
-                else up_target is not None and inside(up_target, GR_WIKI)
-            )
-            if len(up_matches) != 1 or not valid_up:
-                gr_fail(failures, "GRH015", path, "router lacks exact namespaced Up target")
-            header, route_rows = table(path, "Page")
-            if header != ["Page", "Use it for"]:
-                gr_fail(failures, "GRH015", path, "router lacks Page / Use it for table")
-            expected_children: set[Path]
-            if name == "index.md":
-                expected_children = {
-                    child for child_name, child in live.items()
-                    if child_name in GR_ROOT_INDEX_CHILDREN
-                }
-            else:
-                branch = name.removesuffix("/index.md") + "/"
-                expected_children = {
-                    child for child_name, child in live.items()
-                    if child_name.startswith(branch) and child_name != name
-                    and "/" not in child_name[len(branch):]
-                }
-            if GR_PAGE_PREFIX == "grhaylid":
-                routed_counts: Counter[Path] = Counter()
-                live_paths = set(live.values())
-                for number, row in route_rows:
-                    matches = list(LINK_RE.finditer(row[0])) if len(row) == 2 else []
-                    if len(row) != 2 or any(not cell for cell in row) or len(matches) != 1:
-                        gr_fail(failures, "GRH016", path, "invalid router row", number)
-                        continue
-                    target, _ = resolve_link(path, matches[0].group(2))
-                    if target is None or not target.is_file() or target not in live_paths:
-                        gr_fail(
-                            failures, "GRH016", path,
-                            "invalid or missing router target", number,
-                        )
-                        continue
-                    routed_counts[target] += 1
-                routed = set(routed_counts)
-            else:
-                routed = {
-                    target
-                    for _, row in route_rows
-                    if row
-                    for match in LINK_RE.finditer(row[0])
-                    for target, _ in [resolve_link(path, match.group(2))]
-                    if target is not None and target in set(live.values())
-                }
-            for child in sorted(expected_children - routed):
-                gr_fail(failures, "GRH016", path, f"router misses live child: {rel(child)}")
-            for child in sorted(routed - expected_children):
-                gr_fail(failures, "GRH016", path, f"router table has non-child: {rel(child)}")
-            if GR_PAGE_PREFIX == "grhaylid":
-                for child, count in sorted(routed_counts.items()):
-                    if child in expected_children and count != 1:
-                        gr_fail(
-                            failures, "GRH016", path,
-                            f"router repeats live child: {rel(child)}",
-                        )
-
-
-def gr_edges(
-    failures: list[str], page_ids: dict[str, Path], path_ids: dict[Path, str],
-    records: dict[str, tuple[str, str]], owners: dict[str, str],
-) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
-    """Validate canonical source-page edge table and leaf claim locators."""
-    source_consumers: dict[str, set[str]] = defaultdict(set)
-    page_sources: dict[str, set[str]] = defaultdict(set)
-    page_locator_statuses: dict[str, set[tuple[str, str]]] = defaultdict(set)
-    if not GR_SOURCE_MAP.is_file():
-        return source_consumers, page_sources
-    header, rows = table(GR_SOURCE_MAP, "Source ID")
-    if header != GR_EDGE_COLUMNS:
-        gr_fail(failures, "GRH050", GR_SOURCE_MAP, "source-map columns do not match schema")
-        return source_consumers, page_sources
-    seen: set[tuple[str, str, str, str, str]] = set()
-    for number, row in rows:
-        if len(row) != len(header):
-            gr_fail(failures, "GRH051", GR_SOURCE_MAP, "edge row has wrong field count", number)
-            continue
-        if any(not cell for cell in row):
-            gr_fail(failures, "GRH051", GR_SOURCE_MAP, "edge row contains empty cell", number)
-            continue
-        source_id = row[0].strip("` ")
-        page_id = row[1].strip("` ")
-        locator = row[3].strip("` ")
-        key = (source_id, page_id, row[2], locator, row[4])
-        if key in seen:
-            gr_fail(failures, "GRH051", GR_SOURCE_MAP, "duplicate source-page edge", number)
-        seen.add(key)
-        if source_id not in records:
-            gr_fail(failures, "GRH051", GR_SOURCE_MAP, f"unknown Source ID: {source_id}", number)
-        if page_id not in page_ids:
-            gr_fail(failures, "GRH051", GR_SOURCE_MAP, f"unknown Page ID: {page_id}", number)
-        if row[4] not in GR_CLAIM_STATUSES:
-            gr_fail(failures, "GRH051", GR_SOURCE_MAP, f"invalid claim status: {row[4]}", number)
-        if row[2] not in GR_CLAIM_KINDS:
-            gr_fail(failures, "GRH051", GR_SOURCE_MAP, f"invalid claim kind: {row[2]}", number)
-        if source_id in records:
-            gr_resolve_locator(failures, locator, owners, source_id, GR_SOURCE_MAP, number)
-        if source_id in records and page_id in page_ids:
-            source_consumers[source_id].add(page_id)
-            page_sources[page_id].add(source_id)
-            page_locator_statuses[page_id].add((locator, row[4]))
-    for source_id, (_, ingest) in sorted(records.items()):
-        if ingest == "ingested" and not source_consumers.get(source_id):
-            gr_fail(failures, "GRH052", GR_SOURCE_MAP, f"ingested source lacks consumer: {source_id}")
-    target_page_ids = {gr_expected_page_id(name) for name in GR_TARGET}
-    if target_page_ids.issubset(page_ids):
-        for source_id in sorted(set(records) - set(source_consumers)):
-            gr_fail(failures, "GRH052", GR_SOURCE_MAP, f"complete target leaves source unconsumed: {source_id}")
-    for path, page_id in sorted(path_ids.items(), key=lambda item: item[1]):
-        name = path.relative_to(GR_WIKI).as_posix()
-        status, _ = gr_metadata(path)
-        is_leaf = name not in {
-            "SCHEMA.md", "lint/CHECKS.md", "catalog.md", "source-map.md",
-            "workflows.md", "contradictions.md", "glossary.md",
-        } and not name.endswith("/index.md") and name != "index.md"
-        if is_leaf and status == "reviewed" and not page_sources.get(page_id):
-            gr_fail(failures, "GRH053", path, "reviewed leaf lacks canonical source edge")
-        if is_leaf:
-            _, claim_rows = table(path, "Claim ID")
-            for number, row in claim_rows:
-                if len(row) == 5:
-                    locator = row[4].strip("` ")
-                    gr_resolve_locator(failures, locator, owners, None, path, number)
-                    if (locator, row[2]) not in page_locator_statuses.get(
-                        page_id, set()
-                    ):
-                        gr_fail(
-                            failures, "GRH054", path,
-                            "claim locator/status lacks exact canonical page edge",
-                            number,
-                        )
-            for number, _, _, target, _ in links(path):
-                if target is None or not target.is_file() or not inside(target, GR_ROOT):
-                    continue
-                source_id = owners.get(rel(target))
-                if source_id is not None and source_id not in page_sources.get(page_id, set()):
-                    gr_fail(
-                        failures, "GRH055", path,
-                        f"direct evidence source lacks canonical page edge: {source_id}", number,
-                    )
-    return source_consumers, page_sources
-
-
-def gr_resolve_resolution_locator(
-    failures: list[str], locator: str, owners: dict[str, str], line: int
-) -> bool:
-    """Resolve source evidence or namespaced documentation disposition."""
-    if not locator.startswith("kb:"):
-        return gr_resolve_locator(
-            failures, locator, owners, None, GR_ISSUES, line
-        )
-    match = re.fullmatch(
-        rf"kb:(wiki/{re.escape(GR_PAGE_PREFIX)}/[^#]+)#section=(.+)", locator
-    )
+def gr_resolve_locator(failures, branch, records, owners, locator, path, number):
+    """Check file role, registry ownership and unambiguous selection."""
+    match = LOCATOR_RE.fullmatch(locator)
     if match is None:
-        gr_fail(
-            failures, "GRH061", GR_ISSUES,
-            f"malformed resolution locator: {locator}", line,
-        )
-        return False
-    target = (ROOT / match.group(1)).resolve()
-    if not target.is_file() or not inside(target, GR_WIKI):
-        gr_fail(
-            failures, "GRH061", GR_ISSUES,
-            f"resolution disposition missing/outside namespace: {locator}",
-            line,
-        )
-        return False
-    wanted = gr_normalize_heading(match.group(2))
-    if sum(
-        gr_normalize_heading(item) == wanted for item in gr_doc_headings(target)
-    ) != 1:
-        gr_fail(
-            failures, "GRH061", GR_ISSUES,
-            f"resolution disposition does not resolve uniquely: {locator}",
-            line,
-        )
-        return False
-    return True
+        fail(failures, path, f"malformed typed locator: {locator}", number)
+        return None
+    scheme, member, fragment, raw_query = match.groups()
+    identifier = owners.get(member)
+    if identifier is None:
+        fail(failures, path, f"locator path is outside scope or unregistered: {member}", number)
+        return None
+    key, separator, value = fragment.partition("=")
+    target = ROOT / member
+    query = locator_query(raw_query, scheme, key)
+    if (key == "file" and separator) or (key != "file" and (not separator or not value)):
+        fail(failures, path, f"malformed locator qualifier: {locator}", number)
+        return None
+    if not locator_admitted(branch, target, records[identifier].member_class(member), scheme, key, value):
+        fail(failures, path, f"locator qualifier or source file role is inadmissible: {locator}", number)
+        return None
+    if query is None:
+        fail(failures, path, f"invalid locator query: {locator}", number)
+        return None
+    try:
+        count = gr_occurrence_count(target, scheme, key, value, query)
+    except (OSError, UnicodeError) as error:
+        fail(failures, path, f"unable to read locator source: {error}", number)
+        return None
+    occurrence = query.get("occurrence")
+    if (occurrence and occurrence > count) or (not occurrence and count != 1):
+        fail(failures, path, f"unresolved or ambiguous typed locator ({count} matches): {locator}", number)
+        return None
+    return member
 
 
-def gr_issues(
-    failures: list[str], page_ids: dict[str, Path], owners: dict[str, str]
-) -> None:
-    """Validate typed issues and reciprocal backlinks for live affected pages."""
-    if not GR_ISSUES.is_file():
+def one_h1(raw):
+    headings = [(title, start) for level, title, start, _ in scan_markdown(raw).headings if level == 1]
+    return len(headings) == 1 and bool(headings[0][0]) and headings[0][1] == 0 and bool(
+        re.match(r"^ {0,3}#[ \t]+", raw)
+    )
+
+
+def preamble_status(lines: list[str]) -> str | None:
+    """Read the status attached to the scope on the preamble's third line."""
+    match = re.fullmatch(r"> .+ · Status: ([a-z]+)", lines[2]) if len(lines) > 2 else None
+    return match[1] if match else None
+
+
+def check_preamble(failures, path, parent, statuses, publication=None):
+    raw = read(path)
+    markdown = scan_markdown(raw)
+    lines = raw.splitlines()
+    status = preamble_status(lines)
+    up = re.fullmatch(r"> Up: (.+)", lines[3]) if len(lines) > 3 else None
+    link = None
+    if up:
+        start = sum(map(len, raw.splitlines(keepends=True)[:3]))
+        link = exact_link_match(markdown, start + up.start(1), start + up.end(1))
+    if (not one_h1(raw) or len(lines) < 5 or lines[1]
+            or status not in statuses
+            or link is None or resolve_link(path, link.destination) != (parent, "")
+            or sum(line.startswith("> Up:") for line in markdown.structure.splitlines()) != 1):
+        fail(failures, path, "invalid H1, scope/status, or exact Up link in preamble")
         return
-    header, rows = table(GR_ISSUES, "ID")
-    if header != GR_ISSUE_COLUMNS:
-        gr_fail(failures, "GRH060", GR_ISSUES, "issue columns do not match schema")
-        return
-    seen: set[str] = set()
-    affected_pages: dict[str, set[str]] = {}
-    for number, row in rows:
-        if len(row) != len(header):
-            gr_fail(failures, "GRH061", GR_ISSUES, "issue row has wrong field count", number)
+    tail = lines[4:]
+    if publication is not None:
+        if tail[0] != f"> Publication: {publication}":
+            fail(failures, path, "publication marker must follow Up in the router preamble")
+        tail = tail[1:]
+    if not tail or tail[0]:
+        fail(failures, path, "preamble must end with a blank line")
+    ordinary_parents = sum(target == parent for _, _, _, target, _ in links(path))
+    html_parents = sum(target == parent for target, _ in html_links(path))
+    if ordinary_parents != 1 or html_parents:
+        fail(failures, path, "page must link its parent only in Up")
+    return status
+
+
+def check_routes(failures, path, expected, *, section_name=None):
+    markdown = scan_markdown(read(path))
+    rows = require_table(failures, path, ["Page", "Use it for"], 450, section_name=section_name)
+    targets = Counter()
+    for number, _ in rows:
+        link = exact_link_match(markdown, *markdown.table_spans[number][0])
+        target, anchor = resolve_link(path, link.destination) if link else (None, "")
+        if target not in expected or anchor:
+            fail(failures, path, "router row must link one immediate child", number)
+        else:
+            targets[target] += 1
+    clicked = Counter(target for _, _, _, target, _ in links(path))
+    clicked.update(target for target, _ in html_links(path))
+    for child in sorted(expected):
+        if targets[child] != 1:
+            fail(failures, path, f"router needs one row for {rel(child)}, found {targets[child]}")
+        elif clicked[child] != 1:
+            fail(failures, path, f"router needs exactly one clickable route to {rel(child)}")
+    return [number for number, _ in rows]
+
+
+def check_catalog(failures, branch, leaves):
+    path = branch.wiki / "catalog.md"
+    markdown = scan_markdown(read(path))
+    targets = Counter()
+    for number, _ in require_table(failures, path, ["Page", "Scope", "Query terms"], 240):
+        link = exact_link_match(markdown, *markdown.table_spans[number][0])
+        target, anchor = resolve_link(path, link.destination) if link else (None, "")
+        if target not in leaves or anchor:
+            fail(failures, path, "catalog row must link a branch leaf", number)
+        else:
+            targets[target] += 1
+    for leaf in sorted(leaves):
+        if targets[leaf] != 1:
+            fail(failures, path, f"catalog needs one row for {rel(leaf)}, found {targets[leaf]}")
+
+
+def check_neighbors(failures, path, branch, parent):
+    markdown = scan_markdown(read(path))
+    start, end = section_span(markdown, "See Also") or (0, 0)
+    body = markdown.structure[start:end]
+    start += len(body) - len(body.lstrip())
+    lines = body.strip().splitlines(keepends=True)
+    if not 1 <= sum(bool(line.strip()) for line in lines) <= 6:
+        fail(failures, path, "See Also needs one to six typed neighbor bullets")
+    seen = set()
+    for raw_line in lines:
+        line = raw_line.rstrip("\r\n")
+        item = re.fullmatch(rf"- (?:{NEIGHBOR_TYPES}): (.+)", line)
+        match = exact_link_match(markdown, start + item.start(1), start + item.end(1)) if item else None
+        start += len(raw_line)
+        if not line.strip():
             continue
-        if any(not cell for cell in row):
-            gr_fail(failures, "GRH061", GR_ISSUES, "issue row contains empty cell", number)
+        target, _ = resolve_link(path, match.destination) if match else (None, "")
+        if target is None or target in {parent, path} or target in seen or target not in {
+            branch.wiki / name for name in branch.pages
+        }:
+            fail(failures, path, f"invalid, parent, or repeated See Also neighbor: {line}")
+        seen.add(target)
+
+
+def check_glossary(failures, branch):
+    path = branch.wiki / "glossary.md"
+    markdown = scan_markdown(read(path))
+    terms = set()
+    for number, (term, meaning) in require_table(failures, path, ["Term", "Meaning"], 450):
+        key = term.strip("`").casefold()
+        if not key or key in terms:
+            fail(failures, path, f"duplicate or empty glossary term: {term}", number)
+        terms.add(key)
+        found = links_in_span(markdown, *markdown.table_spans[number][1])
+        external = re.match(r"(?:External|Background)\b", meaning) and not found
+        owner = resolve_link(path, found[0].destination)[0] if len(found) == 1 else None
+        if size(meaning) > 180 or (owner not in branch.leaves and not external):
+            fail(failures, path, "meaning needs one defining leaf or an external/background label and at most 180 bytes", number)
+    if not terms or any(
+        level == 2 and title == "Sources" for level, title, _, _ in markdown.headings
+    ):
+        fail(failures, path, "glossary needs terms and must omit Sources")
+    check_neighbors(failures, path, branch, None)
+
+
+def check_leaf(failures, path, branch, publication, files):
+    raw = path.read_bytes().decode("utf-8")
+    parent = path.parent / "index.md"
+    if parent not in files:
+        fail(failures, path, "leaf requires a governed parent router file")
+    status = check_preamble(failures, path, parent, PAGE_STATUSES)
+    markdown = scan_markdown(raw)
+    headings = [title for level, title, _, _ in markdown.headings if level == 2]
+    sections = {name: section_span(markdown, name) for name in LEAF_SECTIONS}
+    if headings != LEAF_SECTIONS or not all(
+        span is not None and markdown.content(raw, *span).strip() for span in sections.values()
+    ):
+        fail(failures, path, "leaf needs exactly Summary, Detail, Sources, and See Also")
+    if raw.splitlines()[5:6] != ["## Summary"]:
+        fail(failures, path, "Summary must follow the leaf preamble's blank line")
+    if size(raw) > 20_000:
+        fail(failures, path, "leaf exceeds 20,000 UTF-8 bytes")
+    detail_span = sections["Detail"]
+    if detail_span is not None:
+        start, end = detail_span
+        boundaries = [position for level, _, position, _ in markdown.headings
+                      if level == 3 and start <= position < end]
+        if size(markdown.content(raw, start, end)) > 4_000 and not boundaries:
+            fail(failures, path, "Detail above 4,000 bytes needs named subsections")
+        starts = sorted({start, *boundaries, end})
+        if any(size(markdown.content(raw, left, right)) > 6_000
+               for left, right in zip(starts, starts[1:])):
+            fail(failures, path, "Detail chunk exceeds 6,000 UTF-8 bytes")
+    if branch.namespace and publication == "ready" and status == "provisional":
+        fail(failures, path, "ready branch contains a provisional leaf")
+    for header, rows in tables(path):
+        if header[0] in APPLICABILITY_HEADER and branch.modes:
+            for number, row in rows:
+                if len(row) != len(header) or row[0] not in branch.modes or any(not cell for cell in row):
+                    fail(failures, path, "unknown or malformed applicability row", number)
+    check_neighbors(failures, path, branch, path.parent / "index.md")
+
+
+def evidence_list(payload):
+    """Parse backticked locators or return None for a malformed evidence list."""
+    if not re.fullmatch(rf"{TOKEN}(?:, {TOKEN})*(?:; corroboration: {TOKEN}(?:, {TOKEN})*)?", payload):
+        return None
+    return INLINE_LITERAL_RE.findall(payload)
+
+
+def check_claim(failures, path, number, claim, branch, ids) -> bool:
+    fields = claim.removeprefix("Claim ").strip().split(" · ")
+    if len(fields) != 4:
+        fail(failures, path, "claim metadata needs IDs, status, kind, and applicability", number)
+        return False
+    aliases, status, kind, modes = fields
+    identifiers = aliases.split(", ")
+    applicable = modes.split(", ")
+    valid = (
+        all(re.fullmatch(r"[A-Z][A-Z0-9-]*-[0-9]+", item) for item in identifiers)
+        and status in branch.claim_statuses and kind in branch.claim_kinds
+        and set(applicable) <= branch.modes and len(set(applicable)) == len(applicable)
+        and ("Common" not in applicable or len(applicable) == 1)
+    )
+    if not valid:
+        fail(failures, path, "unknown claim ID, status, kind, or applicability", number)
+    for item in identifiers:
+        if item in ids:
+            fail(failures, path, f"duplicate Claim ID or alias: {item}", number)
+            valid = False
+        ids.add(item)
+    return valid
+
+
+def check_evidence(failures, path, branch, records, owners, *, leaf, ids=None):
+    """Bind occurrence-level evidence and clickable Sources bidirectionally."""
+    raw = read(path)
+    markdown = scan_markdown(raw)
+    masked = markdown.structure
+    lines = masked.splitlines()
+    offsets = list(accumulate(map(len, masked.splitlines(keepends=True)), initial=0))
+    fields = line_fields(markdown)
+    field_lines = fields.splitlines()
+    block_origins = inline_block_origins(markdown)
+    headings = {}
+    for level, title, start, _ in markdown.headings:
+        headings[masked.count("\n", 0, start) + 1] = (level, title)
+    table_rows = {
+        number
+        for header, rows in tables(path)
+        for number, cells in rows
+        if len(cells) == len(header)
+    }
+    cites = set()
+    source_links = Counter()
+    links_by_line = defaultdict(list)
+    for number, _, _, target, anchor in links(path):
+        links_by_line[number].append((target, anchor))
+    other_link_lines = {raw.count("\n", 0, start) + 1 for start in other_link_offsets(markdown)}
+    ids = set() if ids is None else ids
+    claimed = False
+    heading = ""
+    active_issue = False
+    prose_start = None
+    joined_claim = False
+    for index, (line, visible) in enumerate(zip(lines, field_lines)):
+        number = index + 1
+        origin, next_line = offsets[index:index + 2]
+        claim_above = joined_claim
+        joined_claim = False
+        block_start = block_origins.get(index, origin)
+        if block_start >= origin:
+            prose_start = block_start
+            claim_above = False
+        level, title = headings.get(number, (0, ""))
+        if level in {1, 2}:
+            heading = title if level == 2 else ""
+            active_issue = False
+        if level == 3 and not leaf:
+            active_issue = bool(re.fullmatch(rf"{branch.issue_prefix}-[0-9]{{4}}", title))
+        if heading == "Sources":
+            if number in other_link_lines:
+                fail(failures, path, "Sources needs inline Markdown links", number)
+            for target, anchor in links_by_line[number]:
+                if target is None:
+                    first_line = masked.count("\n", 0, block_start)
+                    if not re.match(r"- (?:External|Background) ·(?:[ \t]|$)", lines[first_line]):
+                        fail(failures, path, "external Sources link needs a context label", number)
+                    continue
+                member = rel(target)
+                if anchor or member not in owners:
+                    fail(failures, path, "Sources must link a registered exact file", number)
+                else:
+                    source_links[member] += 1
+        claim_field = visible.startswith("Claim ") and not visible.startswith("Claim status:")
+        evidence_field = visible.startswith("Evidence (")
+        inline_claim = "(Claim " in visible
+        if visible.startswith(("Impact (", "Claim status:")):
+            prose_start = None
+        elif active_issue and not evidence_field and (field := ISSUE_FIELD_START.match(visible)):
+            # The field projection may hide markup immediately after the colon.
+            # Keep the complete markup when inspecting the original text.
+            prose_start = origin + field.end() if field["name"] in ISSUE_ASSERTION_FIELDS else None
+        if claim_field or evidence_field:
+            supported = (prose_start is not None and index > 0 and bool(lines[index - 1].strip())
+                         and has_visible_statement(masked[prose_start:origin]))
+            prose_start = next_line
+        if claim_field or inline_claim:
+            if not leaf or not branch.namespace:
+                fail(failures, path, "claim metadata is admitted on namespaced leaves", number)
+            elif claim_field:
+                claimed = True
+                valid = check_claim(failures, path, number, line, branch, ids)
+                adjacent = index + 1 < len(lines) and field_lines[index + 1].startswith("Evidence (")
+                joined_claim = valid and supported and adjacent
+                if not supported or not adjacent:
+                    fail(failures, path, "claim metadata must join the statement and its evidence", number)
+        payloads = []
+        if evidence_field:
+            match = re.fullmatch(r"Evidence \(([^)]+)\): (.+)", line)
+            if (match is None or match[1] not in EVIDENCE_ROLES
+                    or not (supported or claim_above) or number in markdown.table_lines
+                    or (not leaf and not active_issue)):
+                fail(failures, path, "evidence needs a known role beside a supported occurrence", number)
+            elif leaf and heading not in {"Summary", "Detail"}:
+                fail(failures, path, "leaf evidence belongs in Summary or Detail", number)
+            else:
+                payloads.append(match[2])
+            if size(line) > 300:
+                fail(failures, path, "evidence line exceeds 300 UTF-8 bytes", number)
+        if "(Ev:" in visible:
+            if (number not in table_rows or (not leaf and not active_issue)
+                    or (leaf and heading not in {"Summary", "Detail"})):
+                fail(failures, path, "inline evidence belongs in the claim's table cell", number)
+            else:
+                for left, right in markdown.table_spans[number]:
+                    cell = masked[left:right]
+                    shown = fields[left:right]
+                    start = shown.find("(Ev:")
+                    if any(is_typed_locator(literal)
+                           for literal in INLINE_LITERAL_RE.findall(cell[:start] if start >= 0 else cell)):
+                        fail(failures, path, "typed locator must occur in an evidence tag", number)
+                    if start < 0:
+                        if "(Claim " in shown:
+                            fail(failures, path, "inline claim metadata needs evidence in the same cell", number)
+                        continue
+                    ev = re.fullmatch(r"\(Ev: (.+)\)", cell[start:].rstrip())
+                    metadata = re.search(r"(?<!\S)\((Claim [^)]+)\)$", shown[:start - 1]) if start else None
+                    if "(Claim " in shown and (metadata is None or shown.count("(Claim ") != 1):
+                        fail(failures, path, "inline claim metadata needs evidence in the same cell", number)
+                        continue
+                    statement_end = metadata.start() if metadata else start
+                    statement = remove_regions(masked, left, left + statement_end, markdown.table_pipe_escapes)
+                    if (not ev or not cell[:start].endswith(" ") or shown.count("(Ev:") != 1
+                            or not has_visible_statement(statement)):
+                        fail(failures, path, "malformed inline evidence", number)
+                        continue
+                    if metadata:
+                        if not leaf or not branch.namespace:
+                            continue
+                        claim = cell[metadata.start(1):metadata.end(1)]
+                        claimed = True
+                        if not check_claim(failures, path, number, claim, branch, ids):
+                            continue
+                    payload_start, payload_end = ev.span(1)
+                    tag_start = left + start
+                    payloads.append(remove_regions(masked, tag_start + payload_start, tag_start + payload_end,
+                                                   markdown.table_pipe_escapes))
+                    if size(ev[0]) > 300:
+                        fail(failures, path, "inline evidence exceeds 300 UTF-8 bytes", number)
+        elif inline_claim:
+            fail(failures, path, "inline claim metadata needs evidence in the same cell", number)
+        for payload in payloads:
+            locators = evidence_list(payload)
+            if locators is None or len(set(locators)) != len(locators):
+                fail(failures, path, "invalid or repeated typed evidence token list", number)
+                continue
+            for locator in locators:
+                member = gr_resolve_locator(failures, branch, records, owners, locator, path, number)
+                if member is not None:
+                    cites.add(member)
+    if leaf and not cites:
+        fail(failures, path, "leaf needs at least one valid typed occurrence")
+    if leaf and branch.namespace and not claimed:
+        fail(failures, path, "namespaced leaf needs controlled claim metadata")
+    for member in sorted(cites - source_links.keys()):
+        fail(failures, path, f"typed occurrence has no exact Sources link: {member}")
+    for member in sorted(source_links.keys() - cites):
+        fail(failures, path, f"Sources link has no typed occurrence for that exact file: {member}")
+    for member, count in sorted(source_links.items()):
+        if count != 1:
+            fail(failures, path, f"Sources repeats the same file: {member}")
+    local_targets = html_link_targets(path) | {
+        target for _, _, _, target, _ in links(path) if target is not None
+    }
+    linked_sources = {rel(target) for target in local_targets if inside(target, branch.root)}
+    for member in sorted(linked_sources - source_links.keys() - cites):
+        fail(failures, path, f"domain link has no typed occurrence for that exact file: {member}")
+    if any(records[owners[member]].status == "frozen-historical" for member in cites):
+        if preamble_status(raw.splitlines()) == "confirmed" and "Historical provenance:" not in "\n".join(lines):
+            fail(failures, path, "confirmed page must label historical source provenance")
+    return cites & source_links.keys()
+
+
+def literal_local_target(path, literal):
+    """Resolve existing path-like literals using repository or page-relative paths."""
+    candidate = literal.split("::", 1)[0].strip().rstrip(".,;:")
+    if "/" not in candidate:
+        return None
+    parent = path.parent if candidate.startswith(".") else ROOT
+    try:
+        return (parent / candidate).resolve(strict=True)
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
+def link_scope_text(raw, markdown):
+    """Yield parsed link and image text that sits outside the displayed prose."""
+    for link in markdown.inline_links:
+        line = raw.count("\n", 0, link.start) + 1
+        yield line, decode_link_markup(link.destination)
+        if link.title is not None:
+            left, right = link.title
+            title = remove_regions(raw, left + 1, right - 1, markdown.table_pipe_escapes)
+            yield raw.count("\n", 0, left) + 1, decode_link_markup(title)
+        if link.image:
+            image_label = remove_regions(raw, link.label_start, link.label_end, markdown.table_pipe_escapes)
+            label, _ = displayed_inline(image_label)
+            yield line, label
+    for start, _, value in html_attributes(markdown):
+        yield raw.count("\n", 0, start) + 1, value
+
+
+def check_scope(failures, path, branch, graph, owners, identifiers):
+    allowed = {branch.manifest, ROOT / "tools/kb_lint.py", ROOT / ".agents/grhaylet-evidence.md"}
+    if path not in branch.leaves:
+        allowed |= COMMON_GUIDANCE
+    if path == WIKI / "SCHEMA.md":
+        allowed.update(profile.wiki / "SCHEMA.md" for profile in BRANCHES if profile.namespace)
+    if path.name == "index.md" or not branch.namespace:
+        allowed.add(AGENTS)
+    allowed |= {branch.wiki / name for name in branch.pages}
+    raw = read(path)
+    markdown = scan_markdown(raw)
+    images = {target for link in markdown.inline_links
+              if link.image and (target := resolve_link(path, link.destination)[0]) is not None}
+    for target in sorted(graph.get(path, set()) | html_link_targets(path) | images):
+        if target in allowed:
             continue
-        identifier = row[0].strip("` ")
-        if not re.fullmatch(GR_ISSUE_ID_PATTERN, identifier) or identifier in seen:
-            gr_fail(failures, "GRH061", GR_ISSUES, f"malformed/duplicate issue ID: {identifier}", number)
-        seen.add(identifier)
-        if row[1] not in GR_ISSUE_KINDS or row[2] not in GR_ISSUE_STATUSES:
-            gr_fail(failures, "GRH061", GR_ISSUES, "invalid issue kind or status", number)
-        if not valid_date(row[12]):
-            gr_fail(failures, "GRH061", GR_ISSUES, "invalid issue opened date", number)
-        resolution_locator = row[11].strip("` ")
-        if row[2] == "resolved":
-            if resolution_locator in {"-", "n/a"}:
-                gr_fail(
-                    failures, "GRH061", GR_ISSUES,
-                    "resolved issue lacks resolution locator", number,
+        if inside(target, branch.root) and (target.is_dir() or rel(target) in owners):
+            continue
+        fail(failures, path, f"navigation or citation escapes evidence scope: {rel(target)}")
+    sibling_names = {"IllinoisGRMHD", "GRHayLHD", "GRHayLID", "GRHayLHDX", "GRHayLIDX",
+                     "NRPyLeakageET", "nrpy", "bns_parfiles"} - {branch.tree}
+    sibling_pattern = re.compile(rf"(?<![\w/.])(?:(?:\.\./)+|\./|/)?(?:{'|'.join(sorted(sibling_names))})/[\w/.*?+\[\]-]")
+    reference = re.compile(rf"(?<![\w/#-])({branch.source_id})(?![\w-])")
+    saw_sibling_path = False
+    unknown_displayed = set(reference.findall(markdown.visible_scope)) - identifiers
+    for number, value in link_scope_text(raw, markdown):
+        if sibling_pattern.search(value):
+            fail(failures, path, "sibling source path outside evidence scope", number)
+            saw_sibling_path = True
+        unknown_attributes = set(reference.findall(value)) - identifiers
+        for identifier in sorted(unknown_attributes):
+            fail(failures, path, f"unknown manifest identifier: {identifier}", number)
+        unknown_displayed.difference_update(unknown_attributes)
+    scope = remove_regions(markdown.scope, 0, len(raw), markdown.table_pipe_escapes)
+    scope_lines = scope.splitlines()
+    field_lines = line_fields(markdown).splitlines()
+    block_origins = inline_block_origins(markdown)
+    for number, (line, fields) in enumerate(zip(scope_lines, field_lines), 1):
+        if sibling_pattern.search(line):
+            fail(failures, path, "sibling source path outside evidence scope", number)
+            saw_sibling_path = True
+        if fields.startswith("Impact ("):
+            note_lines = [line]
+            origin = block_origins.get(number - 1)
+            for following in range(number, len(scope_lines)):
+                if (origin is None or block_origins.get(following) != origin
+                        or field_lines[following].startswith(("Claim ", "Evidence (", "Impact ("))
+                        or ISSUE_FIELD_START.match(field_lines[following])):
+                    break
+                note_lines.append(scope_lines[following])
+            note = re.fullmatch(r"Impact \(([^)]+)\): (.+)", " ".join(note_lines))
+            if note is None or note[1] not in identifiers or len(note[2].split()) < 3:
+                fail(failures, path, "impact note needs a registered ID and a named operation or limit", number)
+        for literal in INLINE_LITERAL_RE.findall(line):
+            if is_typed_locator(literal):
+                if (path not in branch.leaves and path != branch.wiki / "contradictions.md"
+                        or not fields.startswith("Evidence (") and "(Ev:" not in fields):
+                    fail(failures, path, "typed locator must occur in an evidence tag", number)
+                continue
+            target = literal_local_target(path, literal)
+            if target is None or target in allowed or target == branch.wiki:
+                continue
+            if not inside(target, branch.root) or (target.is_file() and rel(target) not in owners):
+                fail(failures, path, f"literal source reference escapes evidence scope: {literal}", number)
+    if not saw_sibling_path and sibling_pattern.search(markdown.visible_scope):
+        fail(failures, path, "sibling source path outside evidence scope in displayed text")
+    for identifier in sorted(unknown_displayed):
+        fail(failures, path, f"unknown manifest identifier in displayed text: {identifier}")
+
+
+CONFLICT_COLUMNS = ["ID", "Claim status", "Affected pages", "Summary"]
+FINDING_COLUMNS = ["ID", "Kind", "Disposition", "Affected pages", "Summary"]
+ISSUE_FIELD_START = re.compile(
+    r"^(?P<name>Kind|Disposition|Affected pages|Safe wording|Impact(?: \([^\r\n)]+\))?|"
+    r"Authority decision|Trigger|Resolution check|Evidence \([^\r\n)]+\)):",
+    re.MULTILINE,
+)
+ISSUE_ASSERTION_FIELDS = {"Safe wording", "Authority decision"}
+MARKER = re.compile(rf"Claim status: (stale|contested|unresolved); (contradiction|finding): ({ISSUE})\.")
+RETIRED_ISSUES = {
+    "CONTR": {2},
+    "GRH": {2, 3, 4, 5, 6, 8, 11, 14},
+    "GID": set(range(1, 16)),
+}
+
+
+def issue_targets(failures, path, matches, leaves):
+    resolved = [resolve_link(path, link.destination) for link in matches]
+    targets = {target for target, anchor in resolved if not anchor and target in leaves}
+    if not targets or len(targets) != len(resolved):
+        fail(failures, path, "affected pages need distinct governed leaf links")
+    return targets
+
+
+def check_issues(failures, branch, leaves):
+    path = branch.wiki / "contradictions.md"
+    raw = read(path)
+    markdown = scan_markdown(raw)
+    visible = line_fields(markdown)
+    other_links = other_link_offsets(markdown)
+
+    def affected_links(start, end, number):
+        if any(start <= offset < end for offset in other_links):
+            fail(failures, path, "affected pages need inline Markdown links", number)
+        return links_in_span(markdown, start, end)
+
+    anchor_counts = Counter(map(heading_slug, markdown.anchor_titles))
+    headings = [heading for heading in markdown.headings if heading[0] <= 3]
+    sections = {}
+    parent = ""
+    for index, (level, title, _, end) in enumerate(headings):
+        if level <= 2:
+            parent = title if level == 2 else ""
+            continue
+        if not re.fullmatch(ISSUE, title):
+            continue
+        if title in sections:
+            fail(failures, path, f"duplicate issue subsection: {title}")
+        if anchor_counts[slug(title)] != 1:
+            fail(failures, path, f"{title} needs a unique issue heading anchor")
+        following = headings[index + 1][2] if index + 1 < len(headings) else len(raw)
+        sections[title] = (parent, end, following)
+    active = {}
+    required_details = {"Safe wording", "Impact", "Trigger", "Resolution check"}
+    for finding, columns in ((False, CONFLICT_COLUMNS), (True, FINDING_COLUMNS)):
+        section_name = "Open Findings" if finding else "Register"
+        affected_column = columns.index("Affected pages")
+        for number, row in require_table(failures, path, columns, 220, section_name=section_name):
+            identifier = row[0].strip("`")
+            if row[0] != f"`{identifier}`" or not re.fullmatch(rf"{branch.issue_prefix}-[0-9]{{4}}", identifier):
+                fail(failures, path, "issue ID does not belong to this branch", number)
+                continue
+            if identifier in active:
+                fail(failures, path, f"duplicate active issue: {identifier}", number)
+            parent, body_start, body_end = sections.get(identifier, ("", 0, 0))
+            if parent != section_name:
+                fail(failures, path, f"{identifier} subsection must be in {section_name}")
+            prefixes = list(ISSUE_FIELD_START.finditer(visible, body_start, body_end))
+            values = defaultdict(list)
+            for index, prefix in enumerate(prefixes):
+                start = prefix.end()
+                following = prefixes[index + 1].start() if index + 1 < len(prefixes) else body_end
+                block_end = next(
+                    (right for left, right in markdown.inline_spans if left <= prefix.start() < right), start,
                 )
+                values[prefix["name"]].append((start, min(block_end, following)))
+            kind = [markdown.structure[left:right].strip() for left, right in values["Kind"]]
+            disposition = [markdown.structure[left:right].strip() for left, right in values["Disposition"]]
+            details = {
+                name for name in required_details | {"Authority decision"}
+                if any(has_visible_statement(markdown.structure[left:right]) for left, right in values[name])
+            }
+            if not required_details <= details:
+                fail(failures, path, f"{identifier} lacks issue details")
+            if len(kind) != 1 or len(disposition) != 1 or disposition[0] not in {"open", "accepted"}:
+                fail(failures, path, f"{identifier} needs one valid kind and disposition")
+            affected = set()
+            if len(values["Affected pages"]) == 1:
+                (field_start, field_end), = values["Affected pages"]
+                field_line = raw.count("\n", 0, field_start) + 1
+                affected = issue_targets(failures, path, affected_links(field_start, field_end, field_line), leaves)
+            if not affected:
+                fail(failures, path, f"{identifier} lacks its complete affected-page set")
+            left, right = markdown.table_spans[number][affected_column]
+            row_links = affected_links(left, right, number)
+            shortcut = exact_link_match(markdown, left, right)
+            if shortcut is None or resolve_link(path, shortcut.destination) != (path, slug(identifier)):
+                if affected != issue_targets(failures, path, row_links, leaves):
+                    fail(failures, path, f"{identifier} row and subsection affected pages differ")
+            if finding:
+                if row[1] not in FINDING_KINDS or kind != [row[1]] or disposition != [row[2]]:
+                    fail(failures, path, f"{identifier} finding kind/disposition mismatch")
+                status, marker_type = "unresolved", "finding"
             else:
-                gr_resolve_resolution_locator(
-                    failures, resolution_locator, owners, number
-                )
-            if not valid_date(row[13]):
-                gr_fail(failures, "GRH061", GR_ISSUES, "resolved issue lacks date", number)
-        else:
-            if resolution_locator not in {"-", "n/a"}:
-                gr_fail(
-                    failures, "GRH061", GR_ISSUES,
-                    "active issue has resolution locator", number,
-                )
-            if row[13] not in {"-", "n/a"}:
-                gr_fail(
-                    failures, "GRH061", GR_ISSUES,
-                    "active issue resolved date must be '-' or 'n/a'", number,
-                )
-        for locator in row[4:6]:
-            if locator not in {"-", "n/a"}:
-                gr_resolve_locator(failures, locator.strip("` "), owners, None, GR_ISSUES, number)
-        affected = re.findall(
-            rf"`({re.escape(GR_PAGE_PREFIX)}\.[a-z0-9.-]+)`", row[6]
-        )
-        affected_pages[identifier] = set(affected)
-        if not affected:
-            gr_fail(failures, "GRH061", GR_ISSUES, "issue lacks affected Page IDs", number)
-        for page_id in affected:
-            expected_ids = {gr_expected_page_id(name) for name in GR_TARGET}
-            if page_id not in expected_ids:
-                gr_fail(failures, "GRH061", GR_ISSUES, f"unknown affected Page ID: {page_id}", number)
-                continue
-            target = page_ids.get(page_id)
-            if target is None:
-                continue
-            anchor = identifier.casefold()
-            backlink = any(
-                link_target == GR_ISSUES.resolve() and slug(link_anchor) == anchor
-                for _, _, _, link_target, link_anchor in links(target)
-            )
-            if not backlink:
-                gr_fail(failures, "GRH062", target, f"missing issue backlink: {identifier}")
-    for page_id, target in sorted(page_ids.items()):
-        for _, _, _, link_target, link_anchor in links(target):
-            if link_target != GR_ISSUES.resolve() or not link_anchor:
-                continue
-            identifier = link_anchor.upper()
-            if identifier in affected_pages and page_id not in affected_pages[identifier]:
-                gr_fail(failures, "GRH063", target, f"issue backlink absent from affected pages: {identifier}")
-
-
-def gr_navigation(failures: list[str], live: dict[str, Path]) -> str:
-    """Enforce namespace isolation and atomic publication gate."""
-    publication = "unpublished"
-    index = GR_WIKI / "index.md"
-    if index.is_file():
-        match = re.search(r"^> Publication: ([a-z]+)$", read(index), re.MULTILINE)
-        if match is None:
-            gr_fail(failures, "GRH070", index, "missing publication state")
-        else:
-            publication = match.group(1)
-        if publication not in {"unpublished", "ready"}:
-            gr_fail(failures, "GRH070", index, f"invalid publication state: {publication}")
-    root_targets = {
-        target for _, _, _, target, _ in links(AGENTS)
-        if target is not None and (
-            inside(target, GR_WIKI)
-            or (GR_PAGE_PREFIX == "grhaylid" and target == GR_REGISTRY.resolve())
-        )
-    }
-    if publication != "ready" and root_targets:
-        gr_fail(failures, "GRH071", AGENTS, f"root {GR_TREE_NAME} route exists while branch is unpublished")
-    if publication == "ready":
-        if GR_PAGE_PREFIX == "grhaylid":
-            expected_router_targets = {
-                (GR_WIKI / item).resolve()
-                for item in GR_ROOT_ROUTES - {"index.md"}
-            } | {GR_REGISTRY.resolve()}
-            router_valid, router_rows = named_section_table(
-                AGENTS, "GRHayLID Router", ["Go to", "Use it for"]
-            )
-            if not router_valid:
-                gr_fail(
-                    failures, "GRH071", AGENTS,
-                    "ready branch lacks exact GRHayLID Router table",
-                )
-            router_targets: Counter[Path] = Counter()
-            for number, row in router_rows:
-                match = exact_link_match(row[0]) if len(row) == 2 else None
-                if len(row) != 2 or any(not cell for cell in row) or match is None:
-                    gr_fail(
-                        failures, "GRH071", AGENTS,
-                        "invalid GRHayLID Router row", number,
-                    )
-                    continue
-                target, _ = resolve_link(AGENTS, match.group(2))
-                if target is None or target not in expected_router_targets:
-                    gr_fail(
-                        failures, "GRH071", AGENTS,
-                        "invalid GRHayLID Router target", number,
-                    )
-                    continue
-                router_targets[target] += 1
-            for target in sorted(expected_router_targets - set(router_targets)):
-                gr_fail(
-                    failures, "GRH071", AGENTS,
-                    f"ready branch lacks root route: {rel(target)}",
-                )
-            for target, count in sorted(router_targets.items()):
-                if count != 1:
-                    gr_fail(
-                        failures, "GRH071", AGENTS,
-                        f"ready branch repeats root route: {rel(target)}",
-                    )
-
-            selector_valid, selector_rows = named_section_table(
-                AGENTS,
-                "Branch Selector",
-                ["Branch", "Exclusive evidence scope", "Start here"],
-            )
-            gid_selector_rows = [
-                (number, row)
-                for number, row in selector_rows
-                if row and "GRHayLID" in row[0]
-            ]
-            if not selector_valid or len(gid_selector_rows) != 1:
-                gr_fail(
-                    failures, "GRH071", AGENTS,
-                    "ready branch needs exactly one GRHayLID Branch Selector row",
-                )
+                if (row[1] not in {"stale", "contested"} or kind not in [["contradiction"], ["mismatch"]]
+                        or "Authority decision" not in details):
+                    fail(failures, path, f"{identifier} contradiction needs claim status, kind, and authority decision")
+                status, marker_type = row[1], "contradiction"
+            if not any(name.startswith("Evidence (") for name in values) and "(Ev: " not in visible[body_start:body_end]:
+                fail(failures, path, f"{identifier} needs exact typed evidence")
+            active[identifier] = (status, marker_type, affected)
+    for identifier in sorted(sections.keys() - active.keys()):
+        fail(failures, path, f"orphan issue subsection: {identifier}")
+    occupied = set(active)
+    retired = set()
+    for label in ("Retired IDs", "Reserved IDs"):
+        prefix = f"{label}: "
+        lines = [line.removeprefix(prefix) for line, shown in zip(markdown.structure.splitlines(), visible.splitlines())
+                 if shown.startswith(prefix)]
+        if len(lines) != 1:
+            fail(failures, path, f"missing or duplicate {label} list")
+            continue
+        if lines[0] == "None.":
+            continue
+        tokens = lines[0].split(", ")
+        for token in tokens:
+            match = re.fullmatch(rf"`({branch.issue_prefix}-[0-9]{{4}})`", token)
+            if match is None or match[1] in occupied:
+                fail(failures, path, f"invalid or reused issue ID in {label}: {token}")
             else:
-                number, row = gid_selector_rows[0]
-                match = exact_link_match(row[2]) if len(row) == 3 else None
-                target = (
-                    resolve_link(AGENTS, match.group(2))[0]
-                    if match is not None else None
-                )
-                if (
-                    len(row) != 3
-                    or row[0] != "GRHayLID"
-                    or row[1] != "`GRHayLID/**`"
-                    or match is None
-                    or target != index.resolve()
-                ):
-                    gr_fail(
-                        failures, "GRH071", AGENTS,
-                        "invalid GRHayLID Branch Selector row", number,
-                    )
-        elif index.resolve() not in root_targets:
-            gr_fail(failures, "GRH071", AGENTS, "ready branch lacks root index route")
-    allowed_governance = {
-        AGENTS.resolve(), GR_REGISTRY.resolve(), Path(__file__).resolve(),
-        (WIKI / "lint/CHECKS.md").resolve(),
-    }
-    for name, path in sorted(live.items()):
-        if GR_PAGE_PREFIX == "grhaylhd":
-            forbidden_mentions = source_path_mentions(read(path))
+                occupied.add(match[1])
+                if label == "Retired IDs":
+                    retired.add(match[1])
+    for n in sorted(RETIRED_ISSUES[branch.issue_prefix]):
+        identifier = f"{branch.issue_prefix}-{n:04d}"
+        if identifier not in retired:
+            fail(failures, path, f"previously retired issue ID must remain retired: {identifier}")
+    return active
+
+
+def check_issue_backlinks(failures, path, leaves, active):
+    for page in sorted(leaves):
+        raw = read(page)
+        markdown = scan_markdown(raw)
+        body = line_fields(markdown)
+        wanted = {
+            identifier: (status, marker)
+            for identifier, (status, marker, affected) in active.items() if page in affected
+        }
+        markers = Counter()
+        for line in body.splitlines():
+            match = MARKER.fullmatch(line)
+            if match:
+                status, marker, identifier = match.groups()
+                if wanted.get(identifier) != (status, marker):
+                    fail(failures, page, f"orphan or incorrect issue marker: {identifier}")
+                markers[identifier] += 1
+            elif line.startswith("Claim status:"):
+                fail(failures, page, f"malformed issue marker: {line}")
+        backlinks = Counter(anchor for _, _, _, target, anchor in links(page) if target == path and anchor)
+        html_backlinks = {anchor for target, anchor in html_links(page) if target == path and anchor}
+        for identifier in sorted(wanted):
+            anchor = slug(identifier)
+            if markers[identifier] != 1 or backlinks[anchor] != 1 or anchor in html_backlinks:
+                fail(failures, page, f"expected one marker and exact issue backlink: {identifier}")
+        for anchor in sorted((backlinks.keys() | html_backlinks) - {slug(identifier) for identifier in wanted}):
+            fail(failures, page, f"orphan issue backlink: #{anchor}")
+        status = preamble_status(raw.splitlines())
+        conflicts = {identifier: kind for identifier, (kind, marker) in wanted.items() if marker == "contradiction"}
+        if status in {"contested", "stale"} and status not in conflicts.values():
+            fail(failures, page, f"{status} leaf needs a matching contradiction")
+        if status == "confirmed":
+            span = section_span(markdown, "Detail")
+            detail = set(body[span[0]:span[1]].splitlines()) if span else set()
+            if len(conflicts) > 1 or any(
+                f"Claim status: {kind}; contradiction: {identifier}." not in detail
+                for identifier, kind in conflicts.items()
+            ):
+                fail(failures, page, "confirmed leaf may carry one bounded contradiction in Detail")
+
+
+def check_branch(failures, branch, files, graph):
+    live = {branch.wiki / name for name in branch.pages} & files
+    if branch.manifest not in files:
+        return "unpublished"
+    records, owners = check_registry(failures, branch)
+    aliases = check_aliases(failures, branch, records, owners)
+    root_index = branch.wiki / "index.md"
+    publication = "ready" if not branch.namespace else "unpublished"
+    if root_index in live:
+        markers = re.findall(r"^> Publication: (.+)$", mask_code(read(root_index)), re.MULTILINE)
+        if len(markers) != 1 or markers[0] not in PUBLICATION:
+            fail(failures, root_index, "expected one ready or unpublished branch marker")
         else:
-            masked = mask_code(read(path))
-            forbidden_mentions = [
-                (
-                    masked.count("\n", 0, match.start()) + 1,
-                    match.group("source").rstrip(".,;:"),
-                )
-                for pattern in GID_SIBLING_PATH_RES
-                for match in pattern.finditer(masked)
-            ]
-        for number, mentioned in forbidden_mentions:
-            message = (
-                "IllinoisGRMHD source citation forbidden in GRHayLHD branch: "
-                if GR_PAGE_PREFIX == "grhaylhd"
-                else f"sibling source citation forbidden in {GR_TREE_NAME} branch: "
-            )
-            gr_fail(
-                failures, "GRH072", path,
-                f"{message}{mentioned}",
-                number,
-            )
-        for number, _, raw, target, _ in links(path):
-            if target is None or inside(target, GR_WIKI) or inside(target, GR_ROOT):
-                continue
-            if target in allowed_governance and (target != AGENTS.resolve() or name == "index.md"):
-                continue
-            gr_fail(failures, "GRH072", path, f"navigation/citation escapes namespace: {raw}", number)
+            publication = markers[0]
+    expected = {branch.wiki / name for name in branch.pages}
     if publication == "ready":
-        missing = GR_TARGET - set(live)
-        for name in sorted(missing):
-            gr_fail(failures, "GRH073", GR_WIKI / name, "ready branch target missing")
-        for name, path in sorted(live.items()):
-            status, _ = gr_metadata(path)
-            if name.endswith("/index.md") or name == "index.md":
-                if status != "router":
-                    gr_fail(failures, "GRH073", path, "ready router status invalid")
-            elif status != "reviewed":
-                gr_fail(failures, "GRH073", path, "ready branch contains unreviewed page")
-        graph: dict[Path, set[Path]] = defaultdict(set)
-        for path in live.values():
-            for _, _, _, target, _ in links(path):
-                if target in set(live.values()):
-                    graph[path].add(target)
-        distance: dict[Path, int] = {index.resolve(): 0}
-        queue = deque([index.resolve()])
-        while queue:
-            current = queue.popleft()
-            for target in sorted(graph.get(current, set())):
-                if target not in distance:
-                    distance[target] = distance[current] + 1
-                    queue.append(target)
-        for name, path in sorted(live.items()):
-            if path.resolve() not in distance:
-                gr_fail(failures, "GRH074", path, "ready page unreachable from branch index")
-            elif name not in {"SCHEMA.md", "lint/CHECKS.md", "catalog.md", "source-map.md", "workflows.md", "contradictions.md", "glossary.md"} and distance[path.resolve()] > 2:
-                gr_fail(failures, "GRH074", path, "domain page is more than two hops from branch index")
+        for missing in sorted(expected - live):
+            fail(failures, missing, "ready branch target missing or invalid")
+    routed = expected if publication == "ready" else live
+    leaves = branch.leaves & routed
+    check_scope(failures, branch.manifest, branch, graph, owners, records.keys() | aliases)
+    consumers = set()
+    claim_ids = set()  # Claim IDs and former-ID aliases are unique across the branch.
+    for path in sorted(live):
+        check_scope(failures, path, branch, graph, owners, records.keys() | aliases)
+        if path in branch.leaves:
+            check_leaf(failures, path, branch, publication, live)
+            cited = check_evidence(failures, path, branch, records, owners, leaf=True, ids=claim_ids)
+            consumers.update(owners[member] for member in cited)
+        elif path.name == "index.md":
+            parent = root_index if branch.namespace and path != root_index else AGENTS
+            marker = publication if path == root_index else None
+            check_preamble(failures, path, parent, {"router"}, marker)
+            if path == root_index:
+                children = {branch.wiki / name for name in branch.pages
+                            if name != "index.md" and (name in branch.support or Path(name).name == "index.md")}
+            else:
+                children = {child for child in branch.leaves if child.parent == path.parent}
+            children &= routed
+            row_numbers = check_routes(failures, path, children)
+            preamble_lines = 6 if marker is not None else 5
+            table_start = preamble_lines + 1
+            line_count = len(read(path).splitlines())
+            expected_rows = list(range(table_start + 2, line_count + 1))
+            if line_count < table_start + 1 or row_numbers != expected_rows:
+                fail(failures, path, "router body must contain only its immediate-child table")
+            for target in sorted((graph.get(path, set()) | html_link_targets(path)) - children - {parent}):
+                fail(failures, path, f"router link is outside its immediate children: {rel(target)}")
+        elif branch.namespace:
+            marks = re.findall(r"^> Page status: (.+)$", mask_code(read(path)), re.MULTILINE)
+            permitted = {"reviewed"} if publication == "ready" else {"reviewed", "draft"}
+            if len(marks) != 1 or marks[0] not in permitted:
+                fail(failures, path, "support page needs a valid dateless review marker")
+
+    if branch.wiki / "catalog.md" in live:
+        check_catalog(failures, branch, leaves)
+    if branch.wiki / "glossary.md" in live:
+        check_glossary(failures, branch)
+    if branch.wiki / "source-map.md" in live:
+        check_source_map(failures, branch, records)
+    issues = branch.wiki / "contradictions.md"
+    active_issues = {}
+    if issues in live:
+        cited = check_evidence(failures, issues, branch, records, owners, leaf=False)
+        consumers.update(owners[member] for member in cited)
+        active_issues = check_issues(failures, branch, live & leaves)
+    check_issue_backlinks(failures, issues, live & leaves, active_issues)
+    complete = live == expected
+    for identifier, record in records.items():
+        if identifier not in consumers and (record.ingest == "ingested" or (branch.namespace and complete)):
+            fail(failures, branch.manifest, f"source registration requires a typed consumer: {identifier}")
     return publication
 
 
-def check_grhaylhd(failures: list[str]) -> None:
-    """Run isolated additive GRHayLHD profile when namespace exists."""
-    if not GR_WIKI.exists() and not GR_REGISTRY.exists():
-        return
-    live = gr_live_pages()
-    gr_pages(failures, live)
-    page_ids, path_ids = gr_catalog(failures, live)
-    gr_glossary(failures, live)
-    required_registry = GR_REGISTRY.exists() or any(
-        name in live for name in {"workflows.md", "contradictions.md"}
-    )
-    records, owners = gr_registry(failures, required_registry)
-    gr_edges(failures, page_ids, path_ids, records, owners)
-    gr_issues(failures, page_ids, owners)
-    gr_navigation(failures, live)
-
-
-def check_grhaylid(failures: list[str]) -> None:
-    """Run isolated additive GRHayLID profile when namespace exists."""
-    if not GID_WIKI.exists() and not GID_REGISTRY.exists():
-        return
-    profile = {
-        "GR_ROOT": GID_ROOT,
-        "GR_WIKI": GID_WIKI,
-        "GR_REGISTRY": GID_REGISTRY,
-        "GR_CATALOG": GID_WIKI / "catalog.md",
-        "GR_GLOSSARY": GID_WIKI / "glossary.md",
-        "GR_SOURCE_MAP": GID_WIKI / "source-map.md",
-        "GR_ISSUES": GID_WIKI / "contradictions.md",
-        "GR_SCHEMA": GID_WIKI / "SCHEMA.md",
-        "GR_FOUNDATION": GID_FOUNDATION,
-        "GR_TARGET": GID_TARGET,
-        "GR_ROOT_ROUTES": GID_ROOT_ROUTES,
-        "GR_LEAF_SECTIONS": GID_LEAF_SECTIONS,
-        "GR_CLAIM_STATUSES": GID_CLAIM_STATUSES,
-        "GR_CLAIM_KINDS": GID_CLAIM_KINDS,
-        "GR_APPLICABILITY": GID_APPLICABILITY,
-        "GR_PROVENANCE_CLASSES": GID_PROVENANCE_CLASSES,
-        "GR_CHECK_PREFIX": "GID",
-        "GR_PAGE_PREFIX": "grhaylid",
-        "GR_TREE_NAME": "GRHayLID",
-        "GR_SOURCE_ID_PATTERN": r"grhaylid-[a-z0-9-]+",
-        "GR_ISSUE_ID_PATTERN": r"GID-\d{4}",
-        "GR_LOCATOR_TYPES": ("doc", "ccl", "build", "c", "macro"),
-        "GR_LOCATOR_ADMITTED": GID_LOCATOR_ADMITTED,
-        "GR_LOCATOR_QUERIES": GID_LOCATOR_QUERIES,
-        "GR_PARAMETER_REFERENCE_PATTERN": (
-            r"(?:USES|EXTENDS)\s+(?:KEYWORD|CCTK_\w+)"
-        ),
-        "GR_FORBID_MAGNETIC_NAMES": False,
-        "GR_ROOT_INDEX_CHILDREN": GID_ROOT_INDEX_CHILDREN,
-        "GR_APPLICABILITY_LABEL": "mode",
+def check_root(failures, publications, graph):
+    raw = read(AGENTS)
+    if not one_h1(raw) or size(raw) > 4_800:
+        fail(failures, AGENTS, "root needs one H1 and at most 4,800 UTF-8 bytes")
+    markdown = scan_markdown(raw)
+    root_titles = markdown.anchor_titles
+    if sum(heading_slug(title) == "illinoisgrmhd-knowledge-base" for title in root_titles) != 1:
+        fail(failures, AGENTS, "IllinoisGRMHD root route needs a unique heading anchor")
+    allowed_policy = {
+        ROOT / ".agents/grhaylet-evidence.md", ROOT / ".agents/review-protocol.md",
+        ROOT / ".agents/skills/borda/SKILL.md", ROOT / ".agents/skills/dialectic/SKILL.md",
+        ROOT / ".agents/skills/trialectic/SKILL.md",
     }
-    previous = {name: globals()[name] for name in profile}
-    globals().update(profile)
-    try:
-        live = gr_live_pages()
-        gr_pages(failures, live)
-        page_ids, path_ids = gr_catalog(failures, live)
-        gr_glossary(failures, live)
-        required_registry = GR_REGISTRY.exists() or any(
-            name in live for name in {"workflows.md", "contradictions.md"}
-        )
-        records, owners = gr_registry(failures, required_registry)
-        gr_edges(failures, page_ids, path_ids, records, owners)
-        gr_issues(failures, page_ids, owners)
-        gr_navigation(failures, live)
-    finally:
-        globals().update(previous)
+    default = BRANCHES[0]
+    expected_names = {branch.tree: branch for branch in publications if publications[branch] == "ready"}
+    selector_rows = require_table(failures, AGENTS, SELECTOR, 450, section_name="Branch Selector")
+    names = Counter()
+    for number, (name, scope, _) in selector_rows:
+        branch = expected_names.get(name)
+        link = exact_link_match(markdown, *markdown.table_spans[number][2])
+        if branch is None or scope != f"`{name}/**`" or link is None:
+            fail(failures, AGENTS, "invalid root selector row or unpublished branch", number)
+            continue
+        expected = (branch.wiki / "index.md", "") if branch.namespace else (AGENTS, "illinoisgrmhd-knowledge-base")
+        if resolve_link(AGENTS, link.destination) != expected:
+            fail(failures, AGENTS, "incorrect exact branch selector link", number)
+        names[name] += 1
+    for name in sorted(expected_names):
+        if names[name] != 1:
+            fail(failures, AGENTS, f"expected exactly one root selector row for {name}")
+    topics = {WIKI / topic / "index.md" for topic in BRANCH_CHILDREN}
+    check_routes(failures, AGENTS, topics, section_name="IllinoisGRMHD Knowledge Base")
+    required_support = {WIKI / name for name in default.support} | {default.manifest}
+    for target in sorted(required_support - graph.get(AGENTS, set())):
+        fail(failures, AGENTS, f"root support route missing: {rel(target)}")
+    allowed = required_support | allowed_policy | topics | {AGENTS}
+    supplemental = html_links(AGENTS)
+    for branch in BRANCHES[1:]:
+        index = branch.wiki / "index.md"
+        count = sum(target == index for _, _, _, target, _ in links(AGENTS))
+        if publications[branch] == "ready" and count == 1 and all(target != index for target, _ in supplemental):
+            allowed.add(index)
+        elif publications[branch] == "ready":
+            fail(failures, AGENTS, f"ready branch needs exactly one root route: {branch.tree}")
+    for target in sorted((graph.get(AGENTS, set()) | html_link_targets(AGENTS)) - allowed):
+        fail(failures, AGENTS, f"unexpected or unpublished root route: {rel(target)}")
 
 
 def main() -> int:
-    """Run one deterministic dispatcher for default and --all modes."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--all",
-        action="store_true",
-        help="compatibility alias; identical deterministic coverage",
-    )
+    parser.add_argument("--all", action="store_true", help="compatibility alias; identical deterministic coverage")
     parser.parse_args()
-
-    failures: list[str] = []
-    check_inventory(failures)
-    required = {AGENTS, SOURCES, Path(__file__).resolve()} | {
-        WIKI / name for name in EXPECTED_WIKI
+    failures = []
+    expected = check_inventory(failures)
+    files = {
+        path for path in sorted(expected)
+        if local_file(path, ROOT) and not path.is_symlink() and check_text(failures, path)
     }
-    if any(not path.is_file() for path in required):
-        print("KB lint failed:")
-        for item in sorted(set(failures)):
-            print(f"- {item}")
-        return 1
-
-    check_text(failures)
-    graph = check_links(failures)
-    check_routers(failures)
-    check_leaves(failures)
-    identifiers, covered = parse_manifest(failures)
-    check_source_citations(failures, identifiers, covered)
-    check_reachability(failures, graph)
-    check_catalog(failures)
-    check_source_map(failures, identifiers, covered)
-    check_glossary(failures)
-    check_contradictions(failures)
-    check_grhaylhd(failures)
-    check_grhaylid(failures)
-
+    graph = check_links(failures, {path for path in files if path.suffix == ".md"})
+    publications = {branch: check_branch(failures, branch, files, graph) for branch in BRANCHES}
+    if AGENTS in files:
+        check_root(failures, publications, graph)
     if failures:
         print("KB lint failed:")
-        for item in sorted(set(failures)):
-            print(f"- {item}")
+        for message in sorted(set(failures)):
+            print(f"- {message}")
         return 1
     print("KB lint passed.")
     return 0

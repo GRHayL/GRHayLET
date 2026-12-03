@@ -183,8 +183,8 @@ that suffix in the next semantic review.
 
 Supply a compact delta packet: old/new snapshots, exact hunks/sections and operations,
 changed evidence, open finding IDs, invalidated criteria/checks, impact boundaries,
-and new/reused results, not prior debate. Use the owning branch's source-map reverse
-dependencies in [GRHayLET evidence](grhaylet-evidence.md#repository-and-kb-scope).
+and new/reused results, not prior debate. Use the owning branch's KB impact lookup
+in [GRHayLET evidence](grhaylet-evidence.md#kb-impact).
 Trace relevant callers, interfaces/shared state, manifests/configuration, generators/
 products, tests/oracles, docs/links/claims, and downstream consumers until unchanged
 contracts bound effects. Do not inspect every category by default.

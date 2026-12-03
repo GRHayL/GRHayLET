@@ -1,87 +1,75 @@
-# IllinoisGRMHD KB Lint Checks
-
-> Deterministic checks and manual review boundary. · Status: confirmed · Last reconciled: 07-19-2026
+# GRHayLET KB Lint Checks
 
 ## Canonical Command
 
-Run `python tools/kb_lint.py`. `python tools/kb_lint.py --all` invokes the
-same dispatcher, checks, diagnostic ordering, output, and exit code. Success
-prints exactly `KB lint passed.`. Checker resolves repository root from its own
-file path and never writes to `IllinoisGRMHD/`.
+Run `python tools/kb_lint.py` from the repository root. `--all` is an identical
+compatibility alias. Path resolution uses the checker's checkout regardless
+of the current directory. The checker prints each distinct diagnostic once,
+in lexicographic order by the full message.
 
 ## Hard Failures
 
-- Ordinary single-line inline Markdown links use the same validation boundary
-  as NRPy's checker: `(?<!!)\[([^\]\n]+)\]\(([^)\n]+)\)`. Recognized local
-  links must stay within repository, resolve to existing files, and name
-  existing Markdown anchors. Authors use this form for KB routing and
-  citations; images, reference-style links, and multiline/nested CommonMark
-  forms are outside deterministic validation. Obsidian links are forbidden.
-- Exact 31-node inventory must exist for this branch: root, 28 wiki pages
-  outside the `wiki/grhaylhd/**` and `wiki/grhaylid/**` namespaces, source
-  manifest, and checker. Pages and registry files under `wiki/grhaylhd/**`,
-  `raw/grhaylhd/**`, `wiki/grhaylid/**`, and `raw/grhaylid/**` are checked by
-  their separate profiles and excluded from this inventory. Missing
-  required nodes produce stable diagnostics without later dereference. All
-  Illinois-branch wiki pages must be reachable from root. Routers must have
-  exact immediate-child fan-out, no `Detail`/`Sources`, and no illegal edges.
-- Every leaf must begin with H1, blank line, exact status/date line, exact
-  `Up:` line, blank line, and immediate `Summary`; its H2 order is `Summary`,
-  `Detail`, `Sources`, `See Also`. Sections must be nonempty, parent must be
-  correct, and at least one typed neighbor must resolve to another live wiki
-  page.
-- Catalog live-page set, uniqueness, type, status, and date must agree with
-  pages. Its Markdown table requires a delimiter row. Router rows use `router`
-  and `n/a`; recovery remains `contested` while `CONTR-0002` is active.
-- Manifest table must have exact four columns and valid one-literal rows.
-  Its Markdown table requires a delimiter row.
-  IDs/provenance are unique; paths/globs are normalized IllinoisGRMHD-relative,
-  nonescaping, syntactically valid, matched, and file-producing. Union must
-  cover every `git ls-files -- IllinoisGRMHD` path. Directory matches do not
-  imply descendants.
-- Every local leaf link and existing path-like inline literal outside wiki/
-  governance navigation must lie under `IllinoisGRMHD/**`. Every local source
-  path/glob in `Sources` must be covered by a manifest provenance pattern.
-  Every named manifest ID anywhere in leaf prose must exist. Source paths and
-  IDs are recognized with or without inline-code formatting.
-- Source map must use exact columns and allowed authority/dependency-coverage
-  values, contain every manifest ID exactly once with no unknown IDs, link only
-  live dependent pages, and give each `complete` row every direct dependent
-  derived from registered IDs and IllinoisGRMHD path/glob citations, whether
-  bare or inline-code formatted. It must not contain an ingest column or
-  source-state vocabulary; its table requires a delimiter row.
-- Contradiction table requires a delimiter row, exact columns, unique IDs,
-  statuses/dates, linked affected pages, reciprocal exact markers/statuses/
-  backlinks, and matching active affected-page sets.
-- Glossary table requires a delimiter row; every row has exactly one live wiki
-  owner page and no duplicate term.
-- Governed text (`AGENTS.md`, `wiki/**/*.md`, `raw/SOURCES.md`,
-  `raw/grhaylhd/SOURCES.md`, `raw/grhaylid/SOURCES.md`, and `tools/kb_lint.py`)
-  requires final newline and
-  forbids trailing horizontal
-  whitespace, Obsidian links, unfilled template markers, stored source
-  fingerprints/modification-time values, every empty or invalid retained date,
-  generic formatted or plain `Hash:`/`Digest:` values (including `0x` hex),
-  and non-Markdown files under `wiki/` or `raw/`.
-- Exact commissioned exemptions are `plan1.md`, `plan2.md`, `plan3.md`,
-  `plan_synth.md`, and `tasks1.md` through `tasks4.md`. Other root plan/task
-  maintenance artifacts—including natural or dotted names such as `plan4.md`,
-  `plan.4.md`, `plan.notes.md`, and `tasks.5.md`—or any commissioned artifact
-  routed/cataloged as KB content, fail.
+The checker validates the independent wiki and registry inventories, root
+selector and immediate routes, parent links, anchors, branch isolation, UTF-8
+layout and text hygiene, leaf-only catalogs, glossary ownership, and support
+table widths. It checks publication for each required namespaced branch,
+including its internal routes, support review markers, and leaf statuses.
+
+It expands registry patterns against contained tracked files, checks one owner
+per file, validates the alias targets, and compares aggregate summaries against
+the registry. It verifies evidence placement, supported locator types and
+selectors, exact Sources correspondence, and required typed consumers. It
+checks controlled namespaced claim metadata and the active issue rows,
+details, markers and reciprocal links, retired IDs, and reserved IDs.
+
+The checker reads top-level Markdown headings and pipe tables for checked
+structure. Row cells must fit the header. Nested headings also contribute to
+anchors. Use inline Markdown links for checked routes and citations. Give each
+link visible text or a Markdown image label. Label text may include balanced
+brackets and inline code. Use repository paths or anchors for local destinations.
+The checker decodes entities within visible text spans and link attributes.
+Inline code preserves its literal text. Use forward slashes to separate local
+path components and reserve a trailing slash for directories. The checker
+resolves URL dot segments relative to the repository before filesystem lookup.
+It preserves spaces in parsed Markdown destinations and checks local paths and
+heading fragments in Markdown links, images, and HTML attributes.
+Required fields and table cells use links parsed in their Markdown context.
+The checker applies pipe escapes before parsing table cells and checks
+code literals using those same escapes. Diagnostics use the original
+source positions.
+Use bracketed inline Markdown links throughout Sources and in the affected-page
+fields and cells of issue records. The checker rejects HTML links and
+angle-bracket autolinks there. Line-oriented issue fields, markers, evidence,
+and impact notes use source positions outside quoted passages, Markdown
+links, and complete HTML links within one inline block. The checker carries
+a recheck note's context through soft wraps until the next field or Markdown
+block. Evidence accompanies visible assertion text in the paragraph or
+table cell. A link label can provide that text. Within an issue field, use
+assertions in Safe wording or Authority decision.
+Issue field values start after the colon and can wrap within the same
+Markdown block up to the next field. Kind and Disposition each have one
+controlled value. Required issue details need visible text. The checker
+includes wrapped links when comparing each affected-page list with its
+markers and backlinks. Leaf status checks use the preamble's scope and
+status line.
+URLs with schemes or network authorities are external.
+Convert link reference definitions to inline links. Image descriptions and code
+examples are illustrative. The checker checks literal source paths, displayed
+text, titles, image descriptions, and destinations for branch scope. It checks
+clickable destinations for duplicate routes, parents, and issue backlinks.
+Detail byte counts include code and link titles and exclude rendered HTML
+comments.
 
 ## Manual and Report-Only Review
 
-Checker does not decide scientific truth, generated CCTK macro/symbol
-existence, actual schedule execution, external-library semantics, numerical
-oracle validity, current build/test pass state, convergence, divergence, AMR,
-restart, or performance. Review Summary-to-source claims, stable locators,
-four-variant comparisons, route probes, source-map reverse lookups, and scope
-preservation manually. Runtime reproduction needs explicit authority and an
-isolated configured environment; structural KB completion does not run Cactus
-or regenerate fixtures.
+Review each source's authority, applicability, declaration or dataflow, and
+the specific limit of any observation, absence, or execution claim. Review
+that a locator actually supports the attached statement, validated links have
+an admissible executed record, and change lookup reaches decision-relevant
+dependents. Follow [safe verification](../workflows.md#safe-verification).
+Use only outside-repository disposable fixtures for checker regressions.
 
 ## See Also
 
-- [Schema](../SCHEMA.md)
-- [Workflows](../workflows.md)
-- [Source Map](../source-map.md)
+- See also: [Schema](../SCHEMA.md)
+- See also: [Workflows](../workflows.md)
