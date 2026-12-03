@@ -15,7 +15,7 @@ Terminal resets add 100 to the local diagnostic before its final publication.
 ### Recovery ladder shared by all families
 
 Every primitive/conservative carrier starts with deterministic zero placeholders.
-When `calc_primitive_guess` is disabled in GRHayL's parameter object, callers load
+When `calc_prim_guess` is disabled in GRHayL's parameter object, callers load
 current rho, pressure, epsilon, velocities, and active family fields, enforce
 primitive limits, and reconstruct `u0`. They do not rely on the noncheckpointed
 `u0` grid value after restart. B is always read from the centered grid fields;

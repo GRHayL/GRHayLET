@@ -30,7 +30,7 @@
 | MoL | External Method-of-Lines registration and RHS schedule boundary. [ADM, MoL, and Tmunu Contracts](integration/adm-mol-tmunu-contracts.md) |
 | TmunuBase | External destination for optional additive stress-energy writes. [ADM, MoL, and Tmunu Contracts](integration/adm-mol-tmunu-contracts.md) |
 | authored test input | Top-level test parfile kept distinct from companion configuration and oracle. [Test inventory and oracles](validation/test-inventory-and-oracles.md) |
-| companion configuration | Checked-in generated-configuration assertion without proven oracle lineage. [Parameters and configurations](integration/parameters-and-configurations.md) |
+| companion configuration | Checked-in generated-configuration assertion without proven oracle lineage. [Test inventory and oracles](validation/test-inventory-and-oracles.md) |
 | oracle | Checked-in numeric observation, not current pass or validity proof. [Test inventory and oracles](validation/test-inventory-and-oracles.md) |
 | coverage gap | Missing local evidence dimension, not proof of defect. [Coverage gaps](validation/coverage-gaps.md) |
 

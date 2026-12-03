@@ -43,7 +43,9 @@ for z. Direct Bvec uses the base coordinate to select the side.
 | Az | (x+dx/2,y+dy/2,z) |
 
 With staggering disabled, A and B use base coordinates. With it enabled, each A
-component selects its side with its shifted longitudinal coordinate. The potentials for
+component selects its side by the shock-direction coordinate of its placement above:
+shifted by half a grid spacing for the two components perpendicular to the shock
+direction and unshifted for the component along it. The potentials for
 x, y, and z are respectively `(By*z-Bz*y,0,Bx*y)`, `(By*z,Bz*x-Bx*z,0)`, and
 `(0,Bz*x,Bx*y-By*x)`, evaluated at each component's coordinates.
 Claim ONE-D-TESTS-MAGNETIC-02 · visible-implementation · visible-dataflow · HydroTest1D+Magnetic

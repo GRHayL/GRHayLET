@@ -73,8 +73,7 @@ Evidence (descriptive behavior): `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayL
 
 Above `1.01*rho_atm`, the caller recomputes the residual and rejects excess
 residual before writing rho, press, eps, Ye, and temperature. Entropy and
-velocity are outside these writes. The local path leaves the cached
-density-root builder and its fallback unused.
+velocity are outside these writes.
 Evidence (descriptive behavior): `c:GRHayLID/src/BetaEquilibrium.c#symbol=GRHayLID_BetaEquilibrium`
 
 The call in the residual helper delegates interpolation and potential conventions to

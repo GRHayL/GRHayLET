@@ -65,7 +65,7 @@ AMR boundaries, and says uniform-grid results are equivalent to staggered
 flux-constrained transport. Treat these as repository-attributed design intent,
 not a newly executed divergence/AMR theorem. Exact local placement and curl
 construction belong to [Staggered State and Magnetic Reconstruction](../magnetics/staggered-state-and-magnetic-reconstruction.md).
-Evidence (descriptive behavior): `doc:IllinoisGRMHD/README#section=1. Purpose`, `ccl:IllinoisGRMHD/interface.ccl#group=phitilde`
+Evidence (descriptive behavior): `doc:IllinoisGRMHD/README#section=1. Purpose`; corroboration: `ccl:IllinoisGRMHD/interface.ccl#group=Ax`, `ccl:IllinoisGRMHD/interface.ccl#group=Ay`, `ccl:IllinoisGRMHD/interface.ccl#group=Az`, `ccl:IllinoisGRMHD/interface.ccl#group=phitilde`
 
 ## Sources
 

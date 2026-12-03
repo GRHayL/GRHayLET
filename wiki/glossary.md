@@ -25,7 +25,7 @@
 | PPM | Reconstruction path and ghost-zone constraint used locally. [Reconstruction fluxes and sources](evolution/reconstruction-fluxes-and-sources.md) |
 | HLLE/HLL | Local external-call boundaries for hydro and induction fluxes. [Reconstruction fluxes and sources](evolution/reconstruction-fluxes-and-sources.md) |
 | vector potential | Evolved semi-staggered `Ax/Ay/Az` magnetic state. [Staggered state and magnetic reconstruction](magnetics/staggered-state-and-magnetic-reconstruction.md) |
-| constrained transport | Repository-attributed magnetic design intent, not a new validation guarantee. [Details](magnetics/staggered-state-and-magnetic-reconstruction.md) |
+| constrained transport | Repository-attributed magnetic design intent, not a new validation guarantee. [IllinoisGRMHD overview](architecture/overview.md#vector-potential-intent) |
 | phitilde | Fully staggered densitized scalar potential used by gauge evolution. [Staggered state and magnetic reconstruction](magnetics/staggered-state-and-magnetic-reconstruction.md) |
 | staggered/semi-staggered grid | Declared A, scalar-potential, and B placement. [Staggered state and magnetic reconstruction](magnetics/staggered-state-and-magnetic-reconstruction.md) |
 | densitized B | Face-centered curl result before determinant division. [Staggered state and magnetic reconstruction](magnetics/staggered-state-and-magnetic-reconstruction.md) |

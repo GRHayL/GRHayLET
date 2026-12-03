@@ -61,17 +61,17 @@ Evidence (descriptive behavior): `macro:GRHayLHD/src/GRHayLHD.h#name=COMPUTE_DER
 
 ### Face metric and primitive reconstruction
 
-`GRHayLHD_interpolate_metric_to_face` applies `COMPUTE_FCVAL` to four values at
-offsets minus two, minus one, zero, plus one with coefficients `-0.0625`,
+`GRHayLHD_interpolate_metric_to_face` applies `COMPUTE_FCVAL` independently to
+lapse, shift, and six spatial-metric components at offsets minus two, minus one,
+zero, plus one.
+Claim EV-RHS-09 · visible-implementation · visible-dataflow · Common
+Evidence (descriptive behavior): `c:GRHayLHD/src/interpolate_metric_to_face.c#symbol=GRHayLHD_interpolate_metric_to_face`, `macro:GRHayLHD/src/GRHayLHD.h#name=COMPUTE_FCVAL`
+
+`COMPUTE_FCVAL` combines its four arguments with coefficients `-0.0625`,
 `0.5625`, `0.5625`, `-0.0625`. This page calls it four-point interpolation and
 makes no unsupported order claim.
 Claim EV-RHS-03 · visible-implementation · visible-formula · Common
 Evidence (descriptive behavior): `macro:GRHayLHD/src/GRHayLHD.h#name=COMPUTE_FCVAL`
-
-The face helper applies `COMPUTE_FCVAL` independently to the required metric fields at
-those four offsets.
-Claim EV-RHS-09 · visible-implementation · visible-dataflow · Common
-Evidence (descriptive behavior): `c:GRHayLHD/src/interpolate_metric_to_face.c#symbol=GRHayLHD_interpolate_metric_to_face`
 
 For each of three flux directions, variant code collects six values at offsets
 minus three through plus two for density, pressure, velocities, and active

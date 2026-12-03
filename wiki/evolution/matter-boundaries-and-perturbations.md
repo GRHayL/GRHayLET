@@ -56,10 +56,12 @@ when no finite state satisfies both constraints.
 At every filled point, centered B is taken from the destination point. The
 family helper initializes/enforces the local metric, applies primitive limits
 and computes `u0`, computes conservatives, then writes corrected primitives
-and `rho_star`, `tau`, and `Stilde`. HybridEntropy also copies/writes entropy
-and `ent_star`; Tabulated copies/writes `Y_e`, temperature, and `Ye_star`;
-TabulatedEntropy does both. Boundary-fill limiting and recomputation are owned
-here, not by ordinary conversion.
+and `rho_star`, `tau`, and `Stilde`. HybridEntropy also copies/writes thorn-owned
+`hybrid_entropy`, writes `ent_star`, and sets HydroBase entropy to NaN;
+Tabulated copies/writes `Y_e`, temperature, and `Ye_star`; TabulatedEntropy
+copies/writes HydroBase entropy and `ent_star` plus those Tabulated fields.
+Boundary-fill limiting and recomputation are owned here, not by ordinary
+conversion.
 
 | Family | Copy/outflow body |
 | --- | --- |
@@ -124,9 +126,10 @@ File presence and schedule declarations do not prove fixture execution.
 `IllinoisGRMHD_enforce_outflow` enumerates active coordinate-face sets to find
 the minimum spatial-metric norm of `v+beta` subject to the outflow signs. If
 the requested state exceeds the Lorentz bound, it shortens the segment from
-that feasible state to the sign-clamped target. Boundary helpers call it after
-EOS/primitive limiting and before conservative recomputation. Infeasible
-constraints cause a clear error rather than an inward or superluminal state.
+that feasible state to the sign-clamped target. It returns false when it finds
+no finite state that meets both constraints. For `Matter_BC=outflow`, the
+[family boundary bodies](#matter-boundary-control-and-ordering) call it after
+primitive limiting and stop with an error on a false result.
 Evidence (descriptive behavior): `c:IllinoisGRMHD/src/enforce_outflow.c#symbol=IllinoisGRMHD_enforce_outflow`
 
 ## Sources
