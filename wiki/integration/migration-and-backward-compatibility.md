@@ -59,10 +59,15 @@ See the [ingress](hydrobase-grhaylib-and-tmunu.md#hydrobase-ingress) and [egress
 ### Compatibility retained in current tree
 
 `src/make.code.defn` includes both `backward_compatible_initialize.c` and
-`backward_compatible_data.c` in current source list. `interface.ccl` retains
-deprecated `psi6phi`, `rho_b`, `P`, and `Bx/By/Bz` grid functions. `param.ccl`
-retains ten old controls listed on parameter owner page.
-Evidence (scientific/interface requirement): `build:IllinoisGRMHD/src/make.code.defn#field=SRCS`, `ccl:IllinoisGRMHD/interface.ccl#group=em_psi6phi`, `ccl:IllinoisGRMHD/interface.ccl#group=grmhd_primitives_allbutBi`
+`backward_compatible_data.c` in current source list.
+Evidence (scientific/interface requirement): `build:IllinoisGRMHD/src/make.code.defn#field=SRCS`
+
+`interface.ccl` retains deprecated `psi6phi`, `rho_b`, `P`, and `Bx/By/Bz`
+grid functions.
+Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#group=em_psi6phi`, `ccl:IllinoisGRMHD/interface.ccl#group=grmhd_primitives_allbutBi`, `ccl:IllinoisGRMHD/interface.ccl#group=grmhd_primitives_Bi`
+
+`param.ccl` retains the ten deprecated controls listed in the
+[deprecated parameter inventory](parameters-and-runtime-controls.md#deprecated-illinoisgrmhd-controls).
 
 All compatibility scheduling is under
 `CCTK_IsThornActive("ID_converter_ILGRMHD")`:

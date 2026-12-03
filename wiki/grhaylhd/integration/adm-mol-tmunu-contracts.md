@@ -75,8 +75,12 @@ Recheck always-steerable Tmunu against both setup-time boundaries.
 Claim status: unresolved; finding: GRH-0007.
 [GRH-0007](../contradictions.md#grh-0007)
 
-The function accumulates every registration return value, including all three Tmunu
-calls, into `ierr` before checking it.
+The function checks `ierr` in two batches: first after accumulating the evolved and
+constrained registrations (including all three Tmunu calls when `update_Tmunu` is
+enabled), issuing `Problems registering with MoL` on error; and second after
+accumulating the four ADMBase save-and-restore registrations (lapse, shift, metric,
+and curvature), issuing `Problems registering with MoLRegisterSaveAndRestoreGroup`
+on error.
 Evidence (descriptive behavior): `c:GRHayLHD/src/MoL_registration.c#symbol=GRHayLHD_RegisterVars`
 
 ## Sources

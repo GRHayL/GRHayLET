@@ -28,14 +28,14 @@ The
 has time termination and shares the case name. It has no independent test declaration.
 Evidence (descriptive behavior): `par:GRHayLHD/par/Balsara0.par#parameter=Cactus::terminate`, `test:GRHayLHD/test/test.ccl#file`
 
-| Authored input | Configured settings | Output request | Entropy assignment |
+| Authored input | Configured settings | Output request | `GRHayLib::evolve_entropy` |
 | --- | --- | --- | --- |
 | Balsara0 | Iteration 10, Simple EOS, `update_Tmunu=no`, and copy boundary (Claim VAL-INV-03, INT-PAR-04, EV-MODE-06 · checked-in-observation · shipped-configuration · Common) (Ev: `par:GRHayLHD/test/Balsara0.par#parameter=Cactus::cctk_itlast`, `par:GRHayLHD/test/Balsara0.par#parameter=GRHayLib::EOS_type`, `par:GRHayLHD/test/Balsara0.par#parameter=GRHayLHD::update_Tmunu`, `par:GRHayLHD/test/Balsara0.par#parameter=GRHayLHD::Matter_BC`) | x-axis `rho`, `press`, `vx`, `vy`, `vz` every 10 iterations (Ev: `par:GRHayLHD/test/Balsara0.par#parameter=CarpetIOASCII::out1D_x`, `par:GRHayLHD/test/Balsara0.par#parameter=CarpetIOASCII::out1D_vars`, `par:GRHayLHD/test/Balsara0.par#parameter=CarpetIOASCII::out1D_every`) | Omitted (Claim VAL-INV-05, EV-MODE-08 · checked-in-observation · shipped-configuration · Common) (Ev: `par:GRHayLHD/test/Balsara0.par#file`) |
 | TOV | Iteration 2, Hybrid EOS, first external backup `Font1D` (Claim VAL-INV-04, INT-PAR-05, EV-MODE-07 · checked-in-observation · shipped-configuration · Common) (Ev: `par:GRHayLHD/test/TOV.par#parameter=Cactus::cctk_itlast`, `par:GRHayLHD/test/TOV.par#parameter=GRHayLib::con2prim_backup_routines[0]`, `par:GRHayLHD/test/TOV.par#parameter=GRHayLib::EOS_type`) | HydroBase density and pressure every 2 iterations (Ev: `par:GRHayLHD/test/TOV.par#parameter=CarpetIOASCII::out1D_vars`, `par:GRHayLHD/test/TOV.par#parameter=CarpetIOASCII::out1D_every`) | Omitted (Claim VAL-INV-09, EV-MODE-09 · checked-in-observation · shipped-configuration · Common) (Ev: `par:GRHayLHD/test/TOV.par#file`) |
 
 Both authored inputs request `IOUtil::parfile_write = "generate"`. Local absence of
-the
-[shared entropy assignment](../evolution/eos-entropy-variants.md#test-selection-boundary)
+a `GRHayLib::evolve_entropy` assignment at the
+[shared entropy selection boundary](../evolution/eos-entropy-variants.md#test-selection-boundary)
 leaves the run's value open.
 Evidence (descriptive behavior): `par:GRHayLHD/test/Balsara0.par#parameter=IOUtil::parfile_write`, `par:GRHayLHD/test/TOV.par#parameter=IOUtil::parfile_write`
 

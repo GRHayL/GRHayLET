@@ -106,14 +106,15 @@ variant's `make.code.defn` lists `calculate_fluxes_rhs.c`,
 `IllinoisGRMHD.h` includes Cactus argument/parameter headers and `GRHayLib.h`.
 Evidence (scientific/interface requirement): `macro:IllinoisGRMHD/src/IllinoisGRMHD.h#include=cctk_Arguments.h`, `macro:IllinoisGRMHD/src/IllinoisGRMHD.h#include=cctk_Parameters.h`, `macro:IllinoisGRMHD/src/IllinoisGRMHD.h#include=GRHayLib.h`
 
-The header defines reconstruction indices and helper signatures for the local face kernels.
-Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/IllinoisGRMHD.h#enum=recon_indices`, `c:IllinoisGRMHD/src/IllinoisGRMHD.h#prototype=IllinoisGRMHD_enforce_outflow`
+The header defines reconstruction indices and metric face-interpolation and
+reconstruction-loop signatures for the local face kernels.
+Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/IllinoisGRMHD.h#enum=recon_indices`, `c:IllinoisGRMHD/src/IllinoisGRMHD.h#prototype=IllinoisGRMHD_interpolate_metric_to_face`, `c:IllinoisGRMHD/src/IllinoisGRMHD.h#prototype=IllinoisGRMHD_reconstruction_loop`
 
 `IllinoisGRMHD_enforce_outflow` takes GRHayL parameters and metric, three
 coordinate-face signs, and an in/out primitive carrier; its boolean result
 reports whether a velocity satisfying all active face constraints and the
 Lorentz limit was found.
-Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/enforce_outflow.c#symbol=IllinoisGRMHD_enforce_outflow`
+Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/IllinoisGRMHD.h#prototype=IllinoisGRMHD_enforce_outflow`, `c:IllinoisGRMHD/src/enforce_outflow.c#symbol=IllinoisGRMHD_enforce_outflow`
 
 The header stops compilation unless Cactus defines
 `CCTK_REAL_PRECISION_8`; its comment cites GRHayL's double-precision API and

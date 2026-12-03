@@ -25,16 +25,7 @@ semantics against `GRHayLID/**` and keep its sources intact.
 
 ## Publication
 
-A `ready` branch needs the complete target inventory, internal topic and
-support routes, support review markers, and evidence for every leaf.
-Review each principal answer, specific gap, and support contract. Identify
-all non-routers reviewed before initial publication or format cutover in
-the authorized change record. On later updates identify changed non-routers.
-Resolve incomplete principal answers before publishing a provisional leaf.
-Supported contested and stale explanations carry reciprocal issue records.
-
-Keep the branch index, schema, catalog, aggregate map, lint contract, and
-source registry for an `unpublished` branch. Route present leaves internally.
-A complete unpublished inventory still requires a typed consumer for every
-registry record. Change the publication line
-and root selector together. The root admits exactly one route to a ready branch.
+Follow the
+[shared namespaced-branch publication workflow](../workflows.md#namespaced-branch-publication)
+while preserving this branch's independent publication line at the branch index
+and its `GRHayLID/**` evidence scope.

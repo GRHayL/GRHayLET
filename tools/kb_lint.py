@@ -1422,7 +1422,16 @@ def check_text(failures, path):
             fail(failures, path, "inline link requires a visible label or image", number)
         for number in sorted(markdown.overwide_rows):
             fail(failures, path, "table row has more cells than the header", number)
-    lines = zip(raw.splitlines(), markdown.link_text.splitlines(), markdown.scope.splitlines())
+    wikilink_text = blank_regions(
+        markdown.link_text,
+        [
+            span
+            for link in markdown.inline_links
+            if not link.image
+            for span in ((link.start, link.label_start), (link.label_end, link.end))
+        ],
+    ) if path.suffix == ".md" else markdown.link_text
+    lines = zip(raw.splitlines(), wikilink_text.splitlines(), markdown.scope.splitlines())
     for number, (line, masked, visible) in enumerate(lines, 1):
         if line.rstrip(" \t") != line:
             fail(failures, path, "trailing horizontal whitespace", number)
@@ -2132,7 +2141,8 @@ def check_evidence(failures, path, branch, records, owners, *, leaf, ids=None):
                 fail(failures, path, "Sources needs inline Markdown links", number)
             for target, anchor in links_by_line[number]:
                 if target is None:
-                    if not re.match(r"- (?:External|Background) · ", line):
+                    first_line = masked.count("\n", 0, block_start)
+                    if not re.match(r"- (?:External|Background) ·(?:[ \t]|$)", lines[first_line]):
                         fail(failures, path, "external Sources link needs a context label", number)
                     continue
                 member = rel(target)

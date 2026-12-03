@@ -45,11 +45,20 @@ conversion routine: `interface.ccl` supplies semantic declaration
 `phitilde = sqrt(gamma) Phi`, while ingress assumes `Aphi` already represents
 quantity to copy. Centered and staggered B are built later from A by
 `IllinoisGRMHD_compute_B_and_Bstagger_from_A`.
-
-HydroBase density, pressure, internal energy, tabulated entropy, electron fraction, and
-temperature are used directly by scheduled evolution variants; this ingress
-routine does not duplicate them.
 Evidence (descriptive behavior): `c:IllinoisGRMHD/src/convert_HydroBase_to_IllinoisGRMHD.c#symbol=convert_HydroBase_to_IllinoisGRMHD`, `ccl:IllinoisGRMHD/param.ccl#parameter=rescale_magnetics`
+
+This ingress routine does not duplicate HydroBase density, pressure, internal
+energy, entropy, electron fraction, or temperature.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/convert_HydroBase_to_IllinoisGRMHD.c#symbol=convert_HydroBase_to_IllinoisGRMHD`
+
+Applicable evolution routines and [Tmunu handoff](#tmunu-handoff) operate on
+those HydroBase fields directly: the
+[Prim2Con kernels](../evolution/primitive-conservative-conversion.md#prim2con-kernel)
+read density, pressure, and tabulated `Y_e` and temperature while writing
+updated primitives including `eps`; `eps` is read by Tmunu and non-guess
+recovery paths; HybridEntropy keeps its proxy out of HydroBase entropy as
+detailed under [Hybrid entropy boundary](#hybrid-entropy-boundary); and
+compiled tabulated-entropy evolution is rejected at startup.
 
 ### HydroBase egress and cadence
 
