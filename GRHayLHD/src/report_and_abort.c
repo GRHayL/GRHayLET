@@ -19,6 +19,10 @@ void GRHayLHD_report_and_abort(
       const ghl_primitive_quantities *restrict prims_l) {
   DECLARE_CCTK_ARGUMENTS;
 
+// With Cactus::presync_mode = "presync-only", the pointers from DECLARE_CCTK_ARGUMENTS are NULL for
+// grid functions that the running routine does not declare. Those from CCTK_VarDataPtr are not.
+#define GF(name) ((const CCTK_REAL *)CCTK_VarDataPtr(cctkGH, 0, name))
+
   // Only the first failing thread prints: ghl_abort_if_error exits inside this region.
 #pragma omp critical(GRHayLHD_report_and_abort)
   {
@@ -32,16 +36,18 @@ void GRHayLHD_report_and_abort(
       n += snprintf(state + n, sizeof(state) - n,
                     "\n  %s:\n"
                     "    rho = %.16e, P = %.16e, v^i = %.16e %.16e %.16e\n"
+                    "    stored conserved variables (not yet set in prims_to_conservs, old in outer boundaries):\n"
                     "    rho_star = %.16e, tau = %.16e, Stilde_i = %.16e %.16e %.16e",
                     !prims_l ? "state" : side ? "left state and lower neighbor" : "right state and this grid point",
                     prims->rho, prims->press, prims->vU[0], prims->vU[1], prims->vU[2],
-                    rho_star[ind], tau[ind], Stildex[ind], Stildey[ind], Stildez[ind]);
+                    GF("GRHayLHD::rho_star")[ind], GF("GRHayLHD::tau")[ind], GF("GRHayLHD::Stildex")[ind],
+                    GF("GRHayLHD::Stildey")[ind], GF("GRHayLHD::Stildez")[ind]);
       if(ghl_params->evolve_entropy)
         n += snprintf(state + n, sizeof(state) - n, "\n    entropy = %.16e, ent_star = %.16e",
-                      prims->entropy, ent_star[ind]);
+                      prims->entropy, GF("GRHayLHD::ent_star")[ind]);
       if(ghl_eos->eos_type == ghl_eos_tabulated)
         n += snprintf(state + n, sizeof(state) - n, "\n    Y_e = %.16e, T = %.16e, Ye_star = %.16e",
-                      prims->Y_e, prims->temperature, Ye_star[ind]);
+                      prims->Y_e, prims->temperature, GF("GRHayLHD::Ye_star")[ind]);
     }
 
     CCTK_VWARN(CCTK_WARN_ALERT,
@@ -53,9 +59,9 @@ void GRHayLHD_report_and_abort(
                CCTK_ScheduleQueryCurrentFunction(cctkGH)->routine,
                cctk_iteration, cctk_time, (int)GetRefinementLevel(cctkGH),
                prims_l ? "face" : "grid point",
-               x[index] - 0.5*offset[0]*CCTK_DELTA_SPACE(0),
-               y[index] - 0.5*offset[1]*CCTK_DELTA_SPACE(1),
-               z[index] - 0.5*offset[2]*CCTK_DELTA_SPACE(2),
+               GF("grid::x")[index] - 0.5*offset[0]*CCTK_DELTA_SPACE(0),
+               GF("grid::y")[index] - 0.5*offset[1]*CCTK_DELTA_SPACE(1),
+               GF("grid::z")[index] - 0.5*offset[2]*CCTK_DELTA_SPACE(2),
                metric->lapse, metric->betaU[0], metric->betaU[1], metric->betaU[2],
                metric->gammaDD[0][0], metric->gammaDD[0][1], metric->gammaDD[0][2],
                metric->gammaDD[1][1], metric->gammaDD[1][2], metric->gammaDD[2][2],
