@@ -79,13 +79,27 @@ extras. It calls `ghl_compute_ftilde`, density PPM reconstruction with
 steepening, ordinary PPM reconstruction for pressure/velocity/extras, and
 zeros left/right `BU`. Hybrid families obtain effective Gamma from a local
 helper; tabulated families pass `1.0` to density steepening and visibly invoke
-tabulated bound and pressure-to-energy/temperature helpers. Both tabulated
-families pass each inversion status to `ghl_abort_if_error` before characteristic
-speeds or HLLE fluxes. Stencil buffers, callback signatures, and wave-speed
-outputs use `CCTK_REAL`, which the thorn header requires to be Cactus's
-eight-byte real (`double`).
+tabulated bound and pressure-to-energy/temperature helpers. Stencil buffers,
+callback signatures, and wave-speed outputs use `CCTK_REAL`, which the thorn
+header requires to be Cactus's eight-byte real (`double`).
 Every primitive/conservative API object is initialized, and speed-limit flags
 start at false before their first accumulation call.
+
+`GRHayLHD_tabulated_face_eps_T` bounds the reconstructed density, `Y_e`, and
+pressure and inverts them for epsilon and temperature. If that inversion returns
+an error, it repeats both steps with the density, `Y_e`, pressure, and
+temperature of a donor cell and passes the second status to
+`ghl_abort_if_error`. It returns whether it used the donor cell.
+Claim EV-RHS-11 · visible-implementation · visible-dataflow · Tabulated, Tabulated+Entropy
+Evidence (descriptive behavior): `c:GRHayLHD/src/Tabulated/evaluate_fluxes_rhs.c#symbol=GRHayLHD_tabulated_face_eps_T`
+
+Both tabulated flux bodies call it before characteristic speeds or HLLE fluxes.
+The right state's donor is the current cell; the left state's donor is the cell
+one point lower in the flux direction. When the donor cell is used, the
+Tabulated+Entropy body also takes its entropy; otherwise it keeps the
+reconstructed entropy.
+Claim EV-RHS-12 · visible-implementation · visible-call-order · Tabulated, Tabulated+Entropy
+Evidence (descriptive behavior): `c:GRHayLHD/src/Tabulated/evaluate_fluxes_rhs.c#symbol=GRHayLHD_tabulated_evaluate_fluxes_rhs`, `c:GRHayLHD/src/TabulatedEntropy/evaluate_fluxes_rhs.c#symbol=GRHayLHD_tabulated_entropy_evaluate_fluxes_rhs`
 
 Directional function pointers select characteristic-speed and mode-specific
 HLLE helpers for axes 0, 1, 2. Returned core and optional conservative fluxes
@@ -113,7 +127,7 @@ field.
 
 The before/after-face signs and loop bounds come from the flux bodies. External
 PPM, EOS, wave-speed, and HLLE semantics require separate evidence.
-Impact (grhaylhd-variant-c): Recheck the six-point offsets, directional flux differential, tabulated inversion error checks, and optional RHS fields in each flux body.
+Impact (grhaylhd-variant-c): Recheck the six-point offsets, directional flux differential, tabulated inversion retry with its donor cells, and optional RHS fields in each flux body.
 
 ## Sources
 
