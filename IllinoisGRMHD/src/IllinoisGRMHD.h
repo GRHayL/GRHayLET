@@ -129,7 +129,7 @@ void IllinoisGRMHD_A_flux_rhs(
       CCTK_REAL *restrict A_rhs);
 
 // Defined in Tabulated/calculate_fluxes_rhs.c; TabulatedEntropy uses it too.
-void IllinoisGRMHD_tabulated_face_eps_T(
+bool IllinoisGRMHD_tabulated_face_eps_T(
       ghl_primitive_quantities *restrict prims,
       const CCTK_REAL rho_donor,
       const CCTK_REAL Y_e_donor,

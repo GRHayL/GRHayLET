@@ -73,9 +73,9 @@ Tabulated families pass `1.0`; reconstruct `Y_e`, and optionally entropy; seed
 face temperature from the current point; enforce rho/`Y_e`/pressure bounds;
 then locally compute epsilon and temperature from pressure. Both retry a failed
 inverse with donor rho/`Y_e`/pressure/temperature before applying the abort
-policy. TabulatedEntropy keeps the reconstructed entropy. Entropy
-families carry entropy flux, and tabulated families carry electron-fraction
-flux.
+policy. TabulatedEntropy keeps the reconstructed entropy unless it retries;
+it then takes the donor entropy too. Entropy families carry entropy flux, and
+tabulated families carry electron-fraction flux.
 
 | Family | Directional dispatch | Face flux and RHS accumulation |
 | --- | --- | --- |
@@ -114,13 +114,17 @@ lapse, shift, and symmetric covariant spatial-metric derivatives. It never
 passes that tensor to physical-metric inversion.
 Evidence (descriptive behavior): `c:IllinoisGRMHD/src/compute_metric_derivs.c#symbol=IllinoisGRMHD_compute_metric_derivs`, `macro:IllinoisGRMHD/src/IllinoisGRMHD.h#name=COMPUTE_DERIV`
 
-`IllinoisGRMHD_tabulated_face_eps_T`, called by the Tabulated and
-TabulatedEntropy face kernels, checks each pressure-to-thermal inverse return status
-before characteristic speed/flux calls; a failed reconstructed-state inversion
-retries with the donor cell's density, `Y_e`, pressure, and temperature and
-aborts only if that also fails. The right donor is the current cell; the left
-donor is the cell one point lower in the flux direction.
-Evidence (descriptive behavior): `c:IllinoisGRMHD/src/Tabulated/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_face_eps_T`, `c:IllinoisGRMHD/src/TabulatedEntropy/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_calculate_flux_dir_rhs`
+`IllinoisGRMHD_tabulated_face_eps_T` checks each pressure-to-thermal inverse
+return status; a failed reconstructed-state inversion retries with the donor
+cell's density, `Y_e`, pressure, and temperature and aborts only if that also
+fails.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/Tabulated/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_face_eps_T`
+
+The Tabulated and TabulatedEntropy face kernels call it before the
+characteristic speed/flux calls. The right donor is the current cell; the left
+donor is the cell one point lower in the flux direction. After a retry,
+TabulatedEntropy takes the donor entropy too.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/Tabulated/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_calculate_flux_dir_rhs`, `c:IllinoisGRMHD/src/TabulatedEntropy/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_calculate_flux_dir_rhs`
 
 Hybrid entropy reconstruction reads the thorn proxy; tabulated entropy
 reconstruction reads `HydroBase::entropy`.

@@ -221,11 +221,16 @@ void IllinoisGRMHD_tabulated_entropy_calculate_flux_dir_rhs(
         // We must now compute eps and T. At face i-1/2 the right state comes from cell i
         // and the left state from cell i-1; those cells are the fallback donors.
         // Keep the reconstructed entropy: in cold matter P barely depends on T, so S from
-        // the reconstructed P would add large errors to the entropy flux.
-        IllinoisGRMHD_tabulated_face_eps_T(
-              &prims_r, rho[index], Y_e[index], press[index], temperature[index]);
-        IllinoisGRMHD_tabulated_face_eps_T(
-              &prims_l, rho[indm1], Y_e[indm1], press[indm1], temperature[indm1]);
+        // the reconstructed P would add large errors to the entropy flux. If the donor's
+        // rho, Y_e, and P replace the reconstructed ones, its entropy must do so too.
+        if(IllinoisGRMHD_tabulated_face_eps_T(
+                 &prims_r, rho[index], Y_e[index], press[index], temperature[index])) {
+          prims_r.entropy = entropy[index];
+        }
+        if(IllinoisGRMHD_tabulated_face_eps_T(
+                 &prims_l, rho[indm1], Y_e[indm1], press[indm1], temperature[indm1])) {
+          prims_l.entropy = entropy[indm1];
+        }
 
         ghl_conservative_quantities cons_fluxes = {0};
         calculate_characteristic_speed(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, &cmin[index], &cmax[index]);

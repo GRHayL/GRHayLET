@@ -105,15 +105,20 @@ For source-list changes, recheck these dispatch choices against the
 At `CCTK_WRAGH`, `IllinoisGRMHD_check_eos_support` follows modern or legacy
 GRHayL initialization. Hybrid entropy requires `neos=1` and
 `Gamma_th=Gamma_ppoly[0]`. Simple entropy uses the same internal proxy
-machinery. Tabulated entropy evolution has no startup restriction. The routine
-also rejects `Palenzuela1D` and `Palenzuela1D_entropy` as the main or any backup
-recovery routine when `EOS_type` is `Simple`.
+machinery. The routine also rejects `Palenzuela1D` and `Palenzuela1D_entropy`
+as the main or any backup recovery routine when `EOS_type` is `Simple`.
 No claim is made that an accepted mode evolved successfully.
 
-With a tabulated EOS, `HydroBase::entropy` holds the table's entropy per baryon.
-This mode needs a GRHayL version that includes its pull request 136 and a
-`HydroBase::initial_entropy` other than `"none"`; `Palenzuela1D_entropy` uses the
-entropy only with `evolve_temperature=yes`. The startup check tests none of these.
+Tabulated entropy evolution has no startup restriction:
+`IllinoisGRMHD_check_eos_support` tests neither the GRHayL version nor
+`HydroBase::initial_entropy` nor `evolve_temperature`.
+Evidence (descriptive behavior): `c:IllinoisGRMHD/src/check_eos_support.c#symbol=IllinoisGRMHD_check_eos_support`
+
+The ThornGuide states that, with a tabulated EOS and `evolve_entropy=yes`,
+`HydroBase::entropy` holds the table's entropy per baryon, that this mode needs
+a GRHayL version that includes its pull request 136 and a
+`HydroBase::initial_entropy` other than `"none"`, and that
+`Palenzuela1D_entropy` uses the entropy only with `evolve_temperature=yes`.
 Evidence (normative rule): `doc:IllinoisGRMHD/doc/documentation.tex#section=Supported entropy and recovery contracts`
 
 For Simple EOS, the installed callback computes epsilon, h, and sound speed
