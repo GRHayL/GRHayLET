@@ -59,4 +59,12 @@ void GRHayLHD_compute_metric_derivs(
       const CCTK_REAL *restrict gzz,
       ghl_metric_quantities *restrict metric_derivs);
 
+// Defined in Tabulated/evaluate_fluxes_rhs.c; TabulatedEntropy uses it too.
+bool GRHayLHD_tabulated_face_eps_T(
+      ghl_primitive_quantities *restrict prims,
+      const CCTK_REAL rho_donor,
+      const CCTK_REAL Y_e_donor,
+      const CCTK_REAL press_donor,
+      const CCTK_REAL temperature_donor);
+
 #endif // GRHAYLHD_H_

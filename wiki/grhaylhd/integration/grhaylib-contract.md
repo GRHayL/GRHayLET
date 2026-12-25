@@ -40,12 +40,12 @@ for eligibility, conservative limits, weighted retries, and atmosphere policy.
 Claim INT-GHL-02 · visible-implementation · visible-call-order · Hybrid/Simple
 Evidence (descriptive behavior): `c:GRHayLHD/src/Hybrid/conservs_to_prims.c#symbol=GRHayLHD_hybrid_conservs_to_prims`
 
-TabulatedEntropy fluxes cross reconstruction, EOS bounds, characteristic-speed, and
-HLLE APIs. See the
+TabulatedEntropy fluxes cross reconstruction, characteristic-speed, and HLLE APIs, and
+EOS bounds and inversion APIs through `GRHayLHD_tabulated_face_eps_T`. See the
 [face inputs and call sequence](../evolution/rhs-fluxes-and-sources.md#face-metric-and-primitive-reconstruction)
-for the local stencil and inversion checks.
+for the local stencil and inversion retry.
 Claim INT-GHL-03 · visible-implementation · visible-call-order · Tabulated+Entropy
-Evidence (descriptive behavior): `c:GRHayLHD/src/TabulatedEntropy/evaluate_fluxes_rhs.c#symbol=GRHayLHD_tabulated_entropy_evaluate_fluxes_rhs`
+Evidence (descriptive behavior): `c:GRHayLHD/src/TabulatedEntropy/evaluate_fluxes_rhs.c#symbol=GRHayLHD_tabulated_entropy_evaluate_fluxes_rhs`, `c:GRHayLHD/src/Tabulated/evaluate_fluxes_rhs.c#symbol=GRHayLHD_tabulated_face_eps_T`
 
 Stress-energy computation initializes metric and auxiliaries before the GRHayLib tensor
 call. See the [additive assignments](adm-mol-tmunu-contracts.md#tmunu-dataflow) for the
@@ -74,6 +74,7 @@ Evidence (descriptive behavior): `doc:GRHayLHD/README#section=1. Purpose`
 - [conservs_to_prims.c](../../../GRHayLHD/src/Hybrid/conservs_to_prims.c)
 - [evaluate_sources_rhs.c](../../../GRHayLHD/src/Hybrid/evaluate_sources_rhs.c)
 - [MoL_registration.c](../../../GRHayLHD/src/MoL_registration.c)
+- [src/Tabulated/evaluate_fluxes_rhs.c](../../../GRHayLHD/src/Tabulated/evaluate_fluxes_rhs.c)
 - [evaluate_fluxes_rhs.c](../../../GRHayLHD/src/TabulatedEntropy/evaluate_fluxes_rhs.c)
 - [compute_Tmunu.c](../../../GRHayLHD/src/compute_Tmunu.c)
 

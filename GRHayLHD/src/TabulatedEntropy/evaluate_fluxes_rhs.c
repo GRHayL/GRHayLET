@@ -60,6 +60,7 @@ void GRHayLHD_tabulated_entropy_evaluate_fluxes_rhs(CCTK_ARGUMENTS) {
     for(int k=kmin; k<kmax+1; k++) {
       for(int j=jmin; j<jmax+1; j++) {
         for(int i=imin; i<imax+1; i++) {
+          const int indm1 = CCTK_GFINDEX3D(cctkGH, i-xdir, j-ydir, k-zdir);
           const int index = CCTK_GFINDEX3D(cctkGH, i, j, k);
 
           ghl_metric_quantities ADM_metric_face;
@@ -113,16 +114,17 @@ void GRHayLHD_tabulated_entropy_evaluate_fluxes_rhs(CCTK_ARGUMENTS) {
           error = ghl_limit_v_and_compute_u0(ghl_params, &ADM_metric_face, &prims_l, &speed_limited);
           ghl_abort_if_error(error);
 
-          // We must now compute eps and T
-          ghl_tabulated_enforce_bounds_rho_Ye_P(ghl_eos, &prims_r.rho, &prims_r.Y_e, &prims_r.press);
-          error = ghl_tabulated_compute_eps_T_from_P(ghl_eos, prims_r.rho, prims_r.Y_e, prims_r.press,
-                                             &prims_r.eps, &prims_r.temperature);
-          ghl_abort_if_error(error);
-  
-          ghl_tabulated_enforce_bounds_rho_Ye_P(ghl_eos, &prims_l.rho, &prims_l.Y_e, &prims_l.press);
-          error = ghl_tabulated_compute_eps_T_from_P(ghl_eos, prims_l.rho, prims_l.Y_e, prims_l.press,
-                                             &prims_l.eps, &prims_l.temperature);
-          ghl_abort_if_error(error);
+          // We must now compute eps and T. At face i-1/2 the right state comes from cell i
+          // and the left state from cell i-1; those cells are the fallback donors.
+          // If the donor's rho, Y_e, and P replace the reconstructed ones, its entropy must do so too.
+          if(GRHayLHD_tabulated_face_eps_T(
+                   &prims_r, rho[index], Y_e[index], press[index], temperature[index])) {
+            prims_r.entropy = entropy[index];
+          }
+          if(GRHayLHD_tabulated_face_eps_T(
+                   &prims_l, rho[indm1], Y_e[indm1], press[indm1], temperature[indm1])) {
+            prims_l.entropy = entropy[indm1];
+          }
 
           CCTK_REAL cmin, cmax;
           ghl_conservative_quantities cons_fluxes = {0};

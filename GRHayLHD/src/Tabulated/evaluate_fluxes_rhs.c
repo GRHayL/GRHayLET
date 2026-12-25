@@ -1,5 +1,32 @@
 #include "GRHayLHD.h"
 
+// Computes eps and T for a reconstructed face state whose rho, Y_e, and press are set.
+// If the reconstructed (rho, Y_e, P) cannot be inverted, fall back to the donor cell's state,
+// expected to be thermodynamically valid after recovery. Abort if its inversion fails too.
+// Returns true if the donor state was used.
+bool GRHayLHD_tabulated_face_eps_T(
+      ghl_primitive_quantities *restrict prims,
+      const CCTK_REAL rho_donor,
+      const CCTK_REAL Y_e_donor,
+      const CCTK_REAL press_donor,
+      const CCTK_REAL temperature_donor) {
+  ghl_tabulated_enforce_bounds_rho_Ye_P(ghl_eos, &prims->rho, &prims->Y_e, &prims->press);
+  ghl_error_codes_t error = ghl_tabulated_compute_eps_T_from_P(
+        ghl_eos, prims->rho, prims->Y_e, prims->press, &prims->eps, &prims->temperature);
+  const bool use_donor = error;
+  if(use_donor) {
+    prims->rho         = rho_donor;
+    prims->Y_e         = Y_e_donor;
+    prims->press       = press_donor;
+    prims->temperature = temperature_donor;
+    ghl_tabulated_enforce_bounds_rho_Ye_P(ghl_eos, &prims->rho, &prims->Y_e, &prims->press);
+    error = ghl_tabulated_compute_eps_T_from_P(
+          ghl_eos, prims->rho, prims->Y_e, prims->press, &prims->eps, &prims->temperature);
+  }
+  ghl_abort_if_error(error);
+  return use_donor;
+}
+
 void GRHayLHD_tabulated_evaluate_fluxes_rhs(CCTK_ARGUMENTS) {
   DECLARE_CCTK_ARGUMENTS_GRHayLHD_tabulated_evaluate_fluxes_rhs;
   DECLARE_CCTK_PARAMETERS;
@@ -60,6 +87,7 @@ void GRHayLHD_tabulated_evaluate_fluxes_rhs(CCTK_ARGUMENTS) {
     for(int k=kmin; k<kmax+1; k++) {
       for(int j=jmin; j<jmax+1; j++) {
         for(int i=imin; i<imax+1; i++) {
+          const int indm1 = CCTK_GFINDEX3D(cctkGH, i-xdir, j-ydir, k-zdir);
           const int index = CCTK_GFINDEX3D(cctkGH, i, j, k);
 
           ghl_metric_quantities ADM_metric_face;
@@ -111,16 +139,12 @@ void GRHayLHD_tabulated_evaluate_fluxes_rhs(CCTK_ARGUMENTS) {
           error = ghl_limit_v_and_compute_u0(ghl_params, &ADM_metric_face, &prims_l, &speed_limited);
           ghl_abort_if_error(error);
 
-          // We must now compute eps and T
-          ghl_tabulated_enforce_bounds_rho_Ye_P(ghl_eos, &prims_r.rho, &prims_r.Y_e, &prims_r.press);
-          error = ghl_tabulated_compute_eps_T_from_P(ghl_eos, prims_r.rho, prims_r.Y_e, prims_r.press,
-                                             &prims_r.eps, &prims_r.temperature);
-          ghl_abort_if_error(error);
-  
-          ghl_tabulated_enforce_bounds_rho_Ye_P(ghl_eos, &prims_l.rho, &prims_l.Y_e, &prims_l.press);
-          error = ghl_tabulated_compute_eps_T_from_P(ghl_eos, prims_l.rho, prims_l.Y_e, prims_l.press,
-                                             &prims_l.eps, &prims_l.temperature);
-          ghl_abort_if_error(error);
+          // We must now compute eps and T. At face i-1/2 the right state comes from cell i
+          // and the left state from cell i-1; those cells are the fallback donors.
+          GRHayLHD_tabulated_face_eps_T(
+                &prims_r, rho[index], Y_e[index], press[index], temperature[index]);
+          GRHayLHD_tabulated_face_eps_T(
+                &prims_l, rho[indm1], Y_e[indm1], press[indm1], temperature[indm1]);
 
           CCTK_REAL cmin, cmax;
           ghl_conservative_quantities cons_fluxes = {0};
