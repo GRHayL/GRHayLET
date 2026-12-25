@@ -98,7 +98,7 @@ void IllinoisGRMHD_hybrid_entropy_conservs_to_prims(CCTK_ARGUMENTS) {
         if(!ghl_params->calc_prim_guess) {
           error = ghl_enforce_primitive_limits_and_compute_u0(
               ghl_params, ghl_eos, &ADM_metric, &prims, &seed_limited);
-          ghl_abort_if_error(error);
+          if(error) IllinoisGRMHD_report_and_abort(cctkGH, index, -1, error, &ADM_metric, &prims, NULL);
         }
         const ghl_primitive_quantities prims_seed = prims;
 
@@ -255,7 +255,7 @@ void IllinoisGRMHD_hybrid_entropy_conservs_to_prims(CCTK_ARGUMENTS) {
         // Enforce limits on primitive variables and recompute conservatives.
         error = ghl_enforce_primitive_limits_and_compute_u0(
               ghl_params, ghl_eos, &ADM_metric, &prims, &diagnostics.speed_limited);
-        ghl_abort_if_error(error);
+        if(error) IllinoisGRMHD_report_and_abort(cctkGH, index, -1, error, &ADM_metric, &prims, NULL);
 
         rho[index]     = prims.rho;
         press[index]   = prims.press;

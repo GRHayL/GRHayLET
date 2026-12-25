@@ -4,7 +4,8 @@
 SUBDIRS = Hybrid HybridEntropy Tabulated TabulatedEntropy
 
 # Source files in this directory
-SRCS = compute_metric_derivs.c         \
+SRCS = report_and_abort.c              \
+       compute_metric_derivs.c         \
        compute_Tmunu.c                 \
        convert_HydroBase_to_GRHayLHD.c \
        convert_GRHayLHD_to_HydroBase.c \

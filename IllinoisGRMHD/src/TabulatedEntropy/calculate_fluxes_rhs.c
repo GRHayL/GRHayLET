@@ -18,14 +18,14 @@ void IllinoisGRMHD_tabulated_entropy_calculate_flux_dir_rhs(
   const int jmax = cctkGH->cctk_lsh[1] - cctkGH->cctk_nghostzones[1];
   const int kmax = cctkGH->cctk_lsh[2] - cctkGH->cctk_nghostzones[2];
 
-  void (*calculate_characteristic_speed)(
+  ghl_error_codes_t (*calculate_characteristic_speed)(
         ghl_primitive_quantities *restrict prims_r,
         ghl_primitive_quantities *restrict prims_l,
         const ghl_eos_parameters *restrict eos,
         const ghl_metric_quantities *restrict ADM_metric_face,
         CCTK_REAL *cmin, CCTK_REAL *cmax);
 
-  void (*calculate_HLLE_fluxes)(
+  ghl_error_codes_t (*calculate_HLLE_fluxes)(
         ghl_primitive_quantities *restrict prims_r,
         ghl_primitive_quantities *restrict prims_l,
         const ghl_eos_parameters *restrict eos,
@@ -47,24 +47,24 @@ void IllinoisGRMHD_tabulated_entropy_calculate_flux_dir_rhs(
       B_recon[0] = 0;
       B_recon[1] = 1;
       B_recon[2] = 2;
-      calculate_characteristic_speed = ghl_calculate_characteristic_speed_dirn0;
-      calculate_HLLE_fluxes = ghl_calculate_HLLE_fluxes_dirn0_tabulated_entropy;
+      calculate_characteristic_speed = ghl_calculate_characteristic_speed_dirn0_checked;
+      calculate_HLLE_fluxes = ghl_calculate_HLLE_fluxes_dirn0_tabulated_entropy_checked;
       break;
     case 1:
       v_flux_dir = vy;
       B_recon[0] = 1;
       B_recon[1] = 2;
       B_recon[2] = 0;
-      calculate_characteristic_speed = ghl_calculate_characteristic_speed_dirn1;
-      calculate_HLLE_fluxes = ghl_calculate_HLLE_fluxes_dirn1_tabulated_entropy;
+      calculate_characteristic_speed = ghl_calculate_characteristic_speed_dirn1_checked;
+      calculate_HLLE_fluxes = ghl_calculate_HLLE_fluxes_dirn1_tabulated_entropy_checked;
       break;
     case 2:
       v_flux_dir = vz;
       B_recon[0] = 2;
       B_recon[1] = 0;
       B_recon[2] = 1;
-      calculate_characteristic_speed = ghl_calculate_characteristic_speed_dirn2;
-      calculate_HLLE_fluxes = ghl_calculate_HLLE_fluxes_dirn2_tabulated_entropy;
+      calculate_characteristic_speed = ghl_calculate_characteristic_speed_dirn2_checked;
+      calculate_HLLE_fluxes = ghl_calculate_HLLE_fluxes_dirn2_tabulated_entropy_checked;
       break;
     default:
       CCTK_ERROR("Invalid flux_dir value (not 0, 1, or 2) has been passed to calculate_MHD_rhs.");
@@ -213,10 +213,10 @@ void IllinoisGRMHD_tabulated_entropy_calculate_flux_dir_rhs(
 
         bool speed_limited = false;
         ghl_error_codes_t error = ghl_limit_v_and_compute_u0(ghl_params, &ADM_metric_face, &prims_r, &speed_limited);
-        ghl_abort_if_error(error);
+        if(error) IllinoisGRMHD_report_and_abort(cctkGH, index, flux_dir, error, &ADM_metric_face, &prims_r, &prims_l);
 
         error = ghl_limit_v_and_compute_u0(ghl_params, &ADM_metric_face, &prims_l, &speed_limited);
-        ghl_abort_if_error(error);
+        if(error) IllinoisGRMHD_report_and_abort(cctkGH, index, flux_dir, error, &ADM_metric_face, &prims_r, &prims_l);
 
         // We must now compute eps and T. At face i-1/2 the right state comes from cell i
         // and the left state from cell i-1; those cells are the fallback donors.
@@ -224,17 +224,21 @@ void IllinoisGRMHD_tabulated_entropy_calculate_flux_dir_rhs(
         // the reconstructed P would add large errors to the entropy flux. If the donor's
         // rho, Y_e, and P replace the reconstructed ones, its entropy must do so too.
         if(IllinoisGRMHD_tabulated_face_eps_T(
-                 &prims_r, rho[index], Y_e[index], press[index], temperature[index])) {
+                 &prims_r, rho[index], Y_e[index], press[index], temperature[index], &error)) {
           prims_r.entropy = entropy[index];
         }
+        if(error) IllinoisGRMHD_report_and_abort(cctkGH, index, flux_dir, error, &ADM_metric_face, &prims_r, &prims_l);
         if(IllinoisGRMHD_tabulated_face_eps_T(
-                 &prims_l, rho[indm1], Y_e[indm1], press[indm1], temperature[indm1])) {
+                 &prims_l, rho[indm1], Y_e[indm1], press[indm1], temperature[indm1], &error)) {
           prims_l.entropy = entropy[indm1];
         }
+        if(error) IllinoisGRMHD_report_and_abort(cctkGH, index, flux_dir, error, &ADM_metric_face, &prims_r, &prims_l);
 
         ghl_conservative_quantities cons_fluxes = {0};
-        calculate_characteristic_speed(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, &cmin[index], &cmax[index]);
-        calculate_HLLE_fluxes(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, cmin[index], cmax[index], &cons_fluxes);
+        error = calculate_characteristic_speed(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, &cmin[index], &cmax[index]);
+        if(error) IllinoisGRMHD_report_and_abort(cctkGH, index, flux_dir, error, &ADM_metric_face, &prims_r, &prims_l);
+        error = calculate_HLLE_fluxes(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, cmin[index], cmax[index], &cons_fluxes);
+        if(error) IllinoisGRMHD_report_and_abort(cctkGH, index, flux_dir, error, &ADM_metric_face, &prims_r, &prims_l);
 
         rho_star_flux[index] = cons_fluxes.rho;
         tau_flux     [index] = cons_fluxes.tau;

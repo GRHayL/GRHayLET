@@ -4,7 +4,8 @@
 SUBDIRS = Hybrid HybridEntropy Tabulated TabulatedEntropy
 
 # Source files in this directory
-SRCS = compute_metric_derivs.cxx                     \
+SRCS = report_and_abort.cxx                          \
+       compute_metric_derivs.cxx                     \
        compute_ccc_centered_extrinsic_curvature.cxx  \
        compute_ccc_centered_spacetime_quantities.cxx \
        compute_Tmunu.cxx                             \

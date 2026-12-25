@@ -27,7 +27,8 @@ Over interior points, each `*_evaluate_sources_rhs` function zeroes
 `rho_star_rhs`, any enabled advected-extra RHS fields, `phitilde_rhs`, and all
 three A RHS arrays (`Ax_rhs`, `Ay_rhs`, `Az_rhs`). It then initializes ADM
 metric and extrinsic-curvature records, assembles family primitives, limits
-velocity/computes `u0`, calls `ghl_calculate_source_terms` with three
+velocity/computes `u0`, calls `ghl_calculate_source_terms`
+(`ghl_calculate_source_terms_checked` in the tabulated families) with three
 metric-derivative records, and assigns returned tau and momentum source values
 (`tau_rhs`, `Stilde{x,y,z}_rhs`).
 
@@ -116,14 +117,15 @@ Evidence (descriptive behavior): `c:IllinoisGRMHD/src/compute_metric_derivs.c#sy
 
 `IllinoisGRMHD_tabulated_face_eps_T` checks each pressure-to-thermal inverse
 return status; a failed reconstructed-state inversion retries with the donor
-cell's density, `Y_e`, pressure, and temperature and aborts only if that also
-fails.
+cell's density, `Y_e`, pressure, and temperature. The last status goes to the
+caller.
 Evidence (descriptive behavior): `c:IllinoisGRMHD/src/Tabulated/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_face_eps_T`
 
 The Tabulated and TabulatedEntropy face kernels call it before the
 characteristic speed/flux calls. The right donor is the current cell; the left
 donor is the cell one point lower in the flux direction. After a retry,
-TabulatedEntropy takes the donor entropy too.
+TabulatedEntropy takes the donor entropy too. If the last status is an error,
+both kernels stop the run through `IllinoisGRMHD_report_and_abort`.
 Evidence (descriptive behavior): `c:IllinoisGRMHD/src/Tabulated/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_calculate_flux_dir_rhs`, `c:IllinoisGRMHD/src/TabulatedEntropy/calculate_fluxes_rhs.c#symbol=IllinoisGRMHD_tabulated_entropy_calculate_flux_dir_rhs`
 
 Hybrid entropy reconstruction reads the thorn proxy; tabulated entropy

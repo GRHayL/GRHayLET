@@ -215,7 +215,7 @@ void IllinoisGRMHD_tabulated_enforce_primitive_limits_and_compute_conservs(const
   bool speed_limited = false;
   ghl_error_codes_t error = ghl_enforce_primitive_limits_and_compute_u0(
         ghl_params, ghl_eos, &ADM_metric, prims, &speed_limited);
-  ghl_abort_if_error(error);
+  if(error) IllinoisGRMHD_report_and_abort(cctkGH, index, -1, error, &ADM_metric, prims, NULL);
 
   DECLARE_CCTK_PARAMETERS;
   if(CCTK_EQUALS(Matter_BC, "outflow")) {

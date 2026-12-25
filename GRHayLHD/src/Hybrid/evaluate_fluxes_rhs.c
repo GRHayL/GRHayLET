@@ -27,7 +27,7 @@ void GRHayLHD_hybrid_evaluate_fluxes_rhs(CCTK_ARGUMENTS) {
         const ghl_metric_quantities *restrict ADM_metric_face,
         CCTK_REAL *cmin, CCTK_REAL *cmax);
 
-  void (*calculate_HLLE_fluxes)(
+  ghl_error_codes_t (*calculate_HLLE_fluxes)(
         ghl_primitive_quantities *restrict prims_r,
         ghl_primitive_quantities *restrict prims_l,
         const ghl_eos_parameters *restrict eos,
@@ -47,17 +47,17 @@ void GRHayLHD_hybrid_evaluate_fluxes_rhs(CCTK_ARGUMENTS) {
       case 0:
         v_flux_dir = vx;
         calculate_characteristic_speed = ghl_calculate_characteristic_speed_dirn0;
-        calculate_HLLE_fluxes = ghl_calculate_HLLE_fluxes_dirn0_hybrid;
+        calculate_HLLE_fluxes = ghl_calculate_HLLE_fluxes_dirn0_hybrid_checked;
         break;
       case 1:
         v_flux_dir = vy;
         calculate_characteristic_speed = ghl_calculate_characteristic_speed_dirn1;
-        calculate_HLLE_fluxes = ghl_calculate_HLLE_fluxes_dirn1_hybrid;
+        calculate_HLLE_fluxes = ghl_calculate_HLLE_fluxes_dirn1_hybrid_checked;
         break;
       case 2:
         v_flux_dir = vz;
         calculate_characteristic_speed = ghl_calculate_characteristic_speed_dirn2;
-        calculate_HLLE_fluxes = ghl_calculate_HLLE_fluxes_dirn2_hybrid;
+        calculate_HLLE_fluxes = ghl_calculate_HLLE_fluxes_dirn2_hybrid_checked;
         break;
       default:
         CCTK_ERROR("Invalid flux_dir value (not 0, 1, or 2) has been passed to calculate_MHD_rhs.");
@@ -111,15 +111,16 @@ void GRHayLHD_hybrid_evaluate_fluxes_rhs(CCTK_ARGUMENTS) {
 
           bool speed_limited = false;
           ghl_error_codes_t error = ghl_limit_v_and_compute_u0(ghl_params, &ADM_metric_face, &prims_r, &speed_limited);
-          ghl_abort_if_error(error);
+          if(error) GRHayLHD_report_and_abort(cctkGH, index, flux_dir, error, &ADM_metric_face, &prims_r, &prims_l);
 
           error = ghl_limit_v_and_compute_u0(ghl_params, &ADM_metric_face, &prims_l, &speed_limited);
-          ghl_abort_if_error(error);
+          if(error) GRHayLHD_report_and_abort(cctkGH, index, flux_dir, error, &ADM_metric_face, &prims_r, &prims_l);
 
           CCTK_REAL cmin, cmax;
           ghl_conservative_quantities cons_fluxes = {0};
           calculate_characteristic_speed(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, &cmin, &cmax);
-          calculate_HLLE_fluxes(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, cmin, cmax, &cons_fluxes);
+          error = calculate_HLLE_fluxes(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, cmin, cmax, &cons_fluxes);
+          if(error) GRHayLHD_report_and_abort(cctkGH, index, flux_dir, error, &ADM_metric_face, &prims_r, &prims_l);
 
           rho_star_flux[index] = cons_fluxes.rho;
           tau_flux[index]      = cons_fluxes.tau;

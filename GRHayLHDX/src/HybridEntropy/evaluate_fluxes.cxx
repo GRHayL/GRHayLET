@@ -29,7 +29,7 @@ void GRHayLHDX_hybrid_entropy_evaluate_fluxes_dir(CCTK_ARGUMENTS) {
       flux_dir==1 ? &ghl_calculate_characteristic_speed_dirn1 :
                     &ghl_calculate_characteristic_speed_dirn2 ;
 
-  constexpr void (*calculate_HLLE_fluxes)(
+  constexpr ghl_error_codes_t (*calculate_HLLE_fluxes)(
         ghl_primitive_quantities *restrict prims_r,
         ghl_primitive_quantities *restrict prims_l,
         const ghl_eos_parameters *restrict eos,
@@ -37,9 +37,9 @@ void GRHayLHDX_hybrid_entropy_evaluate_fluxes_dir(CCTK_ARGUMENTS) {
         const CCTK_REAL cmin,
         const CCTK_REAL cmax,
         ghl_conservative_quantities *restrict cons_fluxes)
-    = flux_dir==0 ? &ghl_calculate_HLLE_fluxes_dirn0_hybrid_entropy :
-      flux_dir==1 ? &ghl_calculate_HLLE_fluxes_dirn1_hybrid_entropy :
-                    &ghl_calculate_HLLE_fluxes_dirn2_hybrid_entropy ;
+    = flux_dir==0 ? &ghl_calculate_HLLE_fluxes_dirn0_hybrid_entropy_checked :
+      flux_dir==1 ? &ghl_calculate_HLLE_fluxes_dirn1_hybrid_entropy_checked :
+                    &ghl_calculate_HLLE_fluxes_dirn2_hybrid_entropy_checked ;
 
   Loop::GF3D2<const CCTK_REAL> v_flux_dir = flux_dir==0 ? vx :
                                             flux_dir==1 ? vy : vz;
@@ -115,15 +115,16 @@ void GRHayLHDX_hybrid_entropy_evaluate_fluxes_dir(CCTK_ARGUMENTS) {
 
     bool speed_limited = false;
     ghl_error_codes_t error = ghl_limit_v_and_compute_u0(ghl_params, &ADM_metric_face, &prims_r, &speed_limited);
-    ghl_abort_if_error(error);
+    if(error) GRHayLHDX_report_and_abort(cctkGH, p.I, flux_dir, error, ADM_metric_face, prims_r, &prims_l);
 
     error = ghl_limit_v_and_compute_u0(ghl_params, &ADM_metric_face, &prims_l, &speed_limited);
-    ghl_abort_if_error(error);
+    if(error) GRHayLHDX_report_and_abort(cctkGH, p.I, flux_dir, error, ADM_metric_face, prims_r, &prims_l);
 
     CCTK_REAL cmin, cmax;
     ghl_conservative_quantities cons_fluxes;
     calculate_characteristic_speed(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, &cmin, &cmax);
-    calculate_HLLE_fluxes(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, cmin, cmax, &cons_fluxes);
+    error = calculate_HLLE_fluxes(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, cmin, cmax, &cons_fluxes);
+    if(error) GRHayLHDX_report_and_abort(cctkGH, p.I, flux_dir, error, ADM_metric_face, prims_r, &prims_l);
 
     rho_star_flux(ind_flux) = cons_fluxes.rho;
     tau_flux(ind_flux)      = cons_fluxes.tau;

@@ -27,7 +27,7 @@ spatial-metric components, then calls `ghl_compute_ADM_auxiliaries`. It loads a
 `ghl_primitive_quantities` object and explicitly assigns
 `prims.BU[0] = prims.BU[1] = prims.BU[2] = 0.0`. It calls
 `ghl_enforce_primitive_limits_and_compute_u0`, passes any returned error to
-`ghl_abort_if_error`, then calls `ghl_compute_conservs`.
+`GRHayLHD_report_and_abort`, then calls `ghl_compute_conservs`.
 
 Writeback stores possibly changed `rho`, `press`, `eps`, native velocities,
 and `u0`. Core conservative writeback maps `cons.rho`, `cons.tau`, and
