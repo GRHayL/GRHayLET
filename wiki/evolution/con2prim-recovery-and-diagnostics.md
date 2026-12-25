@@ -38,8 +38,8 @@ restores the seed before entering the external multi-method solver.
 6. Final primitive enforcement and a separate conservative recomputation publish
    the repaired state. The latter loop preserves deterministic neighbor reads.
 
-The compiled TabulatedEntropy body remains present, but the startup guard rejects
-its runtime selection. Hybrid entropy supports only one cold segment with equal
+TabulatedEntropy recovery reads `ent_star` and recomputes it from the recovered
+primitives. Hybrid entropy supports only one cold segment with equal
 cold/thermal Gamma; the proxy is `hybrid_entropy`, and physical HydroBase entropy
 is marked unavailable. See [State and EOS Modes](state-and-eos-modes.md).
 

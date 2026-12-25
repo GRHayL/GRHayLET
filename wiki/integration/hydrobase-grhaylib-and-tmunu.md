@@ -58,7 +58,7 @@ read density, pressure, and tabulated `Y_e` and temperature while writing
 updated primitives including `eps`; `eps` is read by Tmunu and non-guess
 recovery paths; HybridEntropy keeps its proxy out of HydroBase entropy as
 detailed under [Hybrid entropy boundary](#hybrid-entropy-boundary); and
-compiled tabulated-entropy evolution is rejected at startup.
+TabulatedEntropy reads and updates HydroBase entropy.
 
 ### HydroBase egress and cadence
 
@@ -156,8 +156,8 @@ Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/HybridEntropy/
 
 Recovery and boundary publication keep the
 [same separation](../evolution/primitive-conservative-conversion.md#defined-carriers-and-entropy-publication),
-and tabulated entropy evolution is
-[rejected at startup](../evolution/state-and-eos-modes.md#supported-entropy-boundary-and-simple-thermodynamics).
+and TabulatedEntropy uses HydroBase entropy itself, as described in
+[State and EOS Modes](../evolution/state-and-eos-modes.md#supported-entropy-boundary-and-simple-thermodynamics).
 
 ### Configuration boundary
 

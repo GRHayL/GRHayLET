@@ -3,7 +3,8 @@
 // Computes eps and T for a reconstructed face state whose rho, Y_e, and press are set.
 // If the reconstructed (rho, Y_e, P) cannot be inverted, fall back to the donor cell's state,
 // expected to be thermodynamically valid after recovery. Abort if its inversion fails too.
-static void IllinoisGRMHD_tabulated_face_eps_T(
+// Returns true if the donor state was used.
+bool IllinoisGRMHD_tabulated_face_eps_T(
       ghl_primitive_quantities *restrict prims,
       const CCTK_REAL rho_donor,
       const CCTK_REAL Y_e_donor,
@@ -12,7 +13,8 @@ static void IllinoisGRMHD_tabulated_face_eps_T(
   ghl_tabulated_enforce_bounds_rho_Ye_P(ghl_eos, &prims->rho, &prims->Y_e, &prims->press);
   ghl_error_codes_t error = ghl_tabulated_compute_eps_T_from_P(
         ghl_eos, prims->rho, prims->Y_e, prims->press, &prims->eps, &prims->temperature);
-  if(error) {
+  const bool use_donor = error;
+  if(use_donor) {
     prims->rho         = rho_donor;
     prims->Y_e         = Y_e_donor;
     prims->press       = press_donor;
@@ -22,6 +24,7 @@ static void IllinoisGRMHD_tabulated_face_eps_T(
           ghl_eos, prims->rho, prims->Y_e, prims->press, &prims->eps, &prims->temperature);
   }
   ghl_abort_if_error(error);
+  return use_donor;
 }
 
 void IllinoisGRMHD_tabulated_calculate_flux_dir_rhs(

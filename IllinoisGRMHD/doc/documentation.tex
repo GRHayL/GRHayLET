@@ -57,9 +57,9 @@ original \igm{} thorn into a modular, infrastructure-agnostic
 library.
 
 The new and improved \igm{} supports Hybrid and Tabulated EOS without
-entropy evolution, and entropy evolution for restricted Hybrid EOS and
-Simple EOS. See the ``Supported entropy and recovery contracts'' subsection
-for the entropy limitations. The core functions
+entropy evolution, and entropy evolution for restricted Hybrid EOS,
+Simple EOS, and Tabulated EOS. See the ``Supported entropy and recovery
+contracts'' subsection for the entropy limitations. The core functions
 all come from \glib, ensuring that any improvements or updates
 to the library can be easily adopted by the thorn. The
 conservative-to-primitive solver is selected at runtime, allowing
@@ -203,14 +203,24 @@ own cadence, so the Convert\_to\_HydroBase\_every that governs the export
 should be a positive divisor of that cadence.
 
 \subsection{Supported entropy and recovery contracts}
-Tabulated entropy evolution is rejected at startup until the shared \grhayl{}
-packing, flux, recovery, and atmosphere contract uses a density-weighted
-specific entropy current. Use evolve\_entropy=no for tabulated EOS runs.
+With a tabulated EOS, evolve\_entropy=yes evolves ent\_star $=\rho_\star s$,
+where $s$ is the entropy per baryon of the table, in units of $k_B$, stored in
+HydroBase::entropy. The equation has no source for shock heating or neutrinos;
+after every recovery, ent\_star is recomputed from the recovered primitives.
+Only Palenzuela1D\_entropy (with evolve\_temperature=yes) and
+Newman1D\_entropy recover the temperature from ent\_star.
+HydroBase::initial\_entropy must not be ``none'', because HydroBase then
+allocates no storage for HydroBase::entropy. This mode requires a \grhayl{}
+version that includes its pull request 136. Earlier versions omit the density
+from the evolved entropy. They either do not compile with this thorn or evolve a
+wrong entropy without an error message.
+
 Hybrid entropy evolution requires one cold polytropic segment and equal cold
 and thermal Gamma. General hybrid EOS runs must use evolve\_entropy=no.
 The Hybrid/Simple recovery proxy $P/\rho^{\Gamma-1}$ is stored in
 IllinoisGRMHD::hybrid\_entropy. Physical specific entropy units and normalization
-are unavailable in this mode, so HydroBase::entropy is explicitly set to NaN.
+are unavailable for Hybrid and Simple EOS, so HydroBase::entropy is explicitly
+set to NaN.
 Consumers must not interpret the proxy as physical entropy.
 
 With calc\_primitive\_guess=no, recovery seeds come from current grid

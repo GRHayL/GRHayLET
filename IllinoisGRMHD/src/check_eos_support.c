@@ -24,8 +24,6 @@ void IllinoisGRMHD_check_eos_support(CCTK_ARGUMENTS) {
     CCTK_ERROR("GRHayL must be initialized before IllinoisGRMHD checks EOS support.");
 
   if(ghl_params->evolve_entropy) {
-    if(ghl_eos->eos_type == ghl_eos_tabulated)
-      CCTK_ERROR("Tabulated entropy evolution is unsupported until GRHayL packing, fluxes, recovery, and atmosphere use a density-weighted specific entropy current. Use evolve_entropy=no.");
     if(ghl_eos->eos_type == ghl_eos_hybrid &&
        (ghl_eos->neos != 1 || ghl_eos->Gamma_th != ghl_eos->Gamma_ppoly[0]))
       CCTK_ERROR("Hybrid entropy evolution requires neos=1 and Gamma_th=Gamma_ppoly_in[0]. Use evolve_entropy=no for a general hybrid EOS.");
