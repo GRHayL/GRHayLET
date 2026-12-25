@@ -54,13 +54,17 @@ library guesses is rejected at each recovery entry, including after restart.
 After configured methods and neighbor retries fail, the explicit cold Font1D
 fallback is used only for Hybrid EOS. Simple and Tabulated EOS instead reset
 to their configured atmosphere. All final primitives are limited and projected
-back to conservative variables. If the reconstructed pressure at a face
-exceeds the pressure of the table at its highest temperature, for the
-reconstructed density and electron fraction, the thorn repeats the pressure
-inversion with the density, electron fraction, pressure, and temperature of the
-adjacent cell. With entropy evolution, the face then also
-takes the entropy of that cell. If the second inversion fails too, the run
-aborts before characteristic speeds or fluxes are evaluated.
+back to conservative variables. For Tabulated EOS, the thorn
+limits the reconstructed density, electron fraction, and pressure of the left
+and right states at each face to the EOS bounds set in \glib{} and computes the
+specific internal energy and temperature from them. If this inversion fails for
+either state, for example because the pressure exceeds that of the table at its
+highest temperature for this density and electron fraction, the thorn repeats
+both steps for that state with the density, electron fraction, pressure, and
+temperature of the cell on its side of the face. With entropy evolution, that
+state then also takes the entropy of that cell. If the second inversion fails
+too, the run aborts before characteristic speeds or fluxes are evaluated at that
+face.
 This thorn requires Cactus \texttt{REAL\_PRECISION=8}; its header rejects
 other builds at compile time.
 
