@@ -19,7 +19,7 @@
 | Con2Prim | Conservative-to-primitive recovery path. [Con2Prim Recovery and Diagnostics](evolution/con2prim-recovery-and-diagnostics.md) |
 | hybrid/Simple EOS | Selectors routed to Hybrid-family source handoffs. [State and EOS Modes](evolution/state-and-eos-modes.md) |
 | tabulated EOS | Selector routed to Tabulated-family source handoffs. [State and EOS Modes](evolution/state-and-eos-modes.md) |
-| entropy evolution | `evolve_entropy` selects a supported Hybrid/Simple proxy mode; tabulated entropy is rejected at startup. [State and EOS Modes](evolution/state-and-eos-modes.md) |
+| entropy evolution | `evolve_entropy` selects the Hybrid/Simple proxy or, with a tabulated EOS, the table's entropy per baryon. [State and EOS Modes](evolution/state-and-eos-modes.md) |
 | hybrid_entropy | Thorn-owned Hybrid/Simple recovery proxy; separate from unavailable physical HydroBase entropy. [State and EOS Modes](evolution/state-and-eos-modes.md) |
 | electron fraction | Tabulated-family `Y_e`/`Ye_star` state. [State and EOS Modes](evolution/state-and-eos-modes.md) |
 | PPM | Reconstruction path and ghost-zone constraint used locally. [Reconstruction fluxes and sources](evolution/reconstruction-fluxes-and-sources.md) |

@@ -94,8 +94,9 @@ All local primitive/conservative structs start with zero inactive placeholders.
 HybridEntropy Prim2Con derives its recovery proxy from rho/pressure, stores it
 in thorn-owned `hybrid_entropy`, and writes NaN to HydroBase entropy because
 physical entropy normalization/units are unavailable. Subsequent recovery and
-boundary publication follow the same separation. Tabulated entropy selection
-is [rejected at startup](state-and-eos-modes.md#supported-entropy-boundary-and-simple-thermodynamics).
+boundary publication follow the same separation. TabulatedEntropy stores the
+table's entropy per baryon in HydroBase entropy; see
+[State and EOS Modes](state-and-eos-modes.md#supported-entropy-boundary-and-simple-thermodynamics).
 Impact (illinoisgrmhd-common-runtime): Recheck the precision and EOS support guards against the carriers and the published entropy representation.
 
 ## Sources

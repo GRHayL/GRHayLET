@@ -3,7 +3,7 @@
 // Computes eps and T for a reconstructed face state whose rho, Y_e, and press are set.
 // If the reconstructed (rho, Y_e, P) cannot be inverted, fall back to the donor cell's state,
 // expected to be thermodynamically valid after recovery. Abort if its inversion fails too.
-static void IllinoisGRMHD_tabulated_face_eps_T(
+void IllinoisGRMHD_tabulated_face_eps_T(
       ghl_primitive_quantities *restrict prims,
       const CCTK_REAL rho_donor,
       const CCTK_REAL Y_e_donor,

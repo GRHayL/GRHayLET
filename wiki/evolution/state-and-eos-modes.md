@@ -48,7 +48,7 @@ Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#gr
 | `Hybrid` or `Simple` | false | `src/Hybrid/`; `IllinoisGRMHD_hybrid_*` | no entropy or electron-fraction conservative |
 | `Hybrid` or `Simple` | true | `src/HybridEntropy/`; `IllinoisGRMHD_hybrid_entropy_*` | thorn-owned `hybrid_entropy`; `ent_star`, entropy RHS, and entropy flux |
 | `Tabulated` | false | `src/Tabulated/`; `IllinoisGRMHD_tabulated_*` | primitive `Y_e` and `temperature`; `Ye_star`, electron-fraction RHS, and flux |
-| `Tabulated` | true | `src/TabulatedEntropy/`; `IllinoisGRMHD_tabulated_entropy_*` | compiled body only; startup rejects this entropy mode |
+| `Tabulated` | true | `src/TabulatedEntropy/`; `IllinoisGRMHD_tabulated_entropy_*` | the Tabulated extras; `HydroBase::entropy`; `ent_star`, entropy RHS, and entropy flux |
 
 Each branch schedules its own Prim2Con, Con2Prim, matter-boundary, source,
 flux, initial-perturbation, and conservative-perturbation function. All four
@@ -95,7 +95,7 @@ the following operation owners when one family changes.
 Impact (illinoisgrmhd-hybrid): Recheck core carriers, source initialization, and flux inputs against Hybrid/Simple dispatch.
 Impact (illinoisgrmhd-hybrid-entropy): Recheck native proxy state and entropy coverage if the HybridEntropy body changes.
 Impact (illinoisgrmhd-tabulated): Recheck electron-fraction carriers and face thermodynamics against Tabulated dispatch and coverage.
-Impact (illinoisgrmhd-tabulated-entropy): Recheck compiled carrier shape and the independent entropy startup guard.
+Impact (illinoisgrmhd-tabulated-entropy): Recheck the entropy and electron-fraction gridfunctions and the reconstructed face entropy.
 
 For source-list changes, recheck these dispatch choices against the
 [common and per-family build inputs](../architecture/cactus-surface-and-build.md#build-inputs).
@@ -103,12 +103,18 @@ For source-list changes, recheck these dispatch choices against the
 ### Supported entropy boundary and Simple thermodynamics
 
 At `CCTK_WRAGH`, `IllinoisGRMHD_check_eos_support` follows modern or legacy
-GRHayL initialization. It rejects tabulated entropy evolution until the shared
-packing/flux/recovery/atmosphere contract is corrected. Hybrid entropy requires
-`neos=1` and `Gamma_th=Gamma_ppoly[0]`. Simple entropy uses the same internal
-proxy machinery. It also rejects `Palenzuela1D` and `Palenzuela1D_entropy`
-as the main or any backup recovery routine when `EOS_type` is `Simple`.
-No claim is made that a rejected mode evolved successfully.
+GRHayL initialization. Hybrid entropy requires `neos=1` and
+`Gamma_th=Gamma_ppoly[0]`. Simple entropy uses the same internal proxy
+machinery. Tabulated entropy evolution has no startup restriction. The routine
+also rejects `Palenzuela1D` and `Palenzuela1D_entropy` as the main or any backup
+recovery routine when `EOS_type` is `Simple`.
+No claim is made that an accepted mode evolved successfully.
+
+With a tabulated EOS, `HydroBase::entropy` holds the table's entropy per baryon.
+This mode needs a GRHayL version that includes its pull request 136 and a
+`HydroBase::initial_entropy` other than `"none"`; `Palenzuela1D_entropy` uses the
+entropy only with `evolve_temperature=yes`. The startup check tests none of these.
+Evidence (normative rule): `doc:IllinoisGRMHD/doc/documentation.tex#section=Supported entropy and recovery contracts`
 
 For Simple EOS, the installed callback computes epsilon, h, and sound speed
 directly from pressure/density and Gamma. Other EOS calls delegate to the
@@ -118,6 +124,7 @@ Evidence (scientific/interface requirement): `c:IllinoisGRMHD/src/check_eos_supp
 
 ## Sources
 
+- [documentation.tex](../../IllinoisGRMHD/doc/documentation.tex)
 - [interface.ccl](../../IllinoisGRMHD/interface.ccl)
 - [param.ccl](../../IllinoisGRMHD/param.ccl)
 - [schedule.ccl](../../IllinoisGRMHD/schedule.ccl)
