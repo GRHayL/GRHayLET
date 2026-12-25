@@ -78,7 +78,8 @@ Evidence (scientific/interface requirement): `ccl:IllinoisGRMHD/interface.ccl#gr
 ### Build Inputs
 
 Common `src/make.code.defn` selects `Hybrid`, `HybridEntropy`, `Tabulated`, and
-`TabulatedEntropy` as `SUBDIRS`. Its 20 `SRCS` entries are `check_eos_support.c`,
+`TabulatedEntropy` as `SUBDIRS`. Its 21 `SRCS` entries are
+`report_and_abort.c`, `check_eos_support.c`,
 `enforce_outflow.c`, `A_flux_rhs.c`,
 `A_i_outer_boundaries.c`, `compute_B_and_Bstagger_from_A.c`,
 `compute_metric_derivs.c`, `compute_Tmunu.c`, both `convert_*HydroBase*.c`

@@ -88,8 +88,8 @@ start at false before their first accumulation call.
 `GRHayLHD_tabulated_face_eps_T` bounds the reconstructed density, `Y_e`, and
 pressure and inverts them for epsilon and temperature. If that inversion returns
 an error, it repeats both steps with the density, `Y_e`, pressure, and
-temperature of a donor cell and passes the second status to
-`ghl_abort_if_error`. It returns whether it used the donor cell.
+temperature of a donor cell. It returns whether it used the donor cell and gives
+the last status to its caller.
 Claim EV-RHS-11 · visible-implementation · visible-dataflow · Tabulated, Tabulated+Entropy
 Evidence (descriptive behavior): `c:GRHayLHD/src/Tabulated/evaluate_fluxes_rhs.c#symbol=GRHayLHD_tabulated_face_eps_T`
 
@@ -97,7 +97,8 @@ Both tabulated flux bodies call it before characteristic speeds or HLLE fluxes.
 The right state's donor is the current cell; the left state's donor is the cell
 one point lower in the flux direction. When the donor cell is used, the
 Tabulated+Entropy body also takes its entropy; otherwise it keeps the
-reconstructed entropy.
+reconstructed entropy. If the last status is an error, both bodies stop the run
+through `GRHayLHD_report_and_abort`.
 Claim EV-RHS-12 · visible-implementation · visible-call-order · Tabulated, Tabulated+Entropy
 Evidence (descriptive behavior): `c:GRHayLHD/src/Tabulated/evaluate_fluxes_rhs.c#symbol=GRHayLHD_tabulated_evaluate_fluxes_rhs`, `c:GRHayLHD/src/TabulatedEntropy/evaluate_fluxes_rhs.c#symbol=GRHayLHD_tabulated_entropy_evaluate_fluxes_rhs`
 
@@ -113,8 +114,8 @@ field.
 | --- | --- |
 | Hybrid/Simple | Initializes the density source and sets tau/momentum sources. (Ev: `c:GRHayLHD/src/Hybrid/evaluate_sources_rhs.c#symbol=GRHayLHD_hybrid_evaluate_sources_rhs`) |
 | Hybrid/Simple+Entropy | Also initializes the entropy source to zero. (Ev: `c:GRHayLHD/src/HybridEntropy/evaluate_sources_rhs.c#symbol=GRHayLHD_hybrid_entropy_evaluate_sources_rhs`) |
-| Tabulated | Also initializes the electron-fraction source to zero. (Ev: `c:GRHayLHD/src/Tabulated/evaluate_sources_rhs.c#symbol=GRHayLHD_tabulated_evaluate_sources_rhs`) |
-| Tabulated+Entropy | Initializes both optional sources to zero. (Ev: `c:GRHayLHD/src/TabulatedEntropy/evaluate_sources_rhs.c#symbol=GRHayLHD_tabulated_entropy_evaluate_sources_rhs`) |
+| Tabulated | Also initializes the electron-fraction source to zero. Calls `ghl_calculate_source_terms_checked`. (Ev: `c:GRHayLHD/src/Tabulated/evaluate_sources_rhs.c#symbol=GRHayLHD_tabulated_evaluate_sources_rhs`) |
+| Tabulated+Entropy | Initializes both optional sources to zero. Calls `ghl_calculate_source_terms_checked`. (Ev: `c:GRHayLHD/src/TabulatedEntropy/evaluate_sources_rhs.c#symbol=GRHayLHD_tabulated_entropy_evaluate_sources_rhs`) |
 
 ### Directional divergence by mode
 

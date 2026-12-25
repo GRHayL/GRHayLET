@@ -4,7 +4,8 @@
 SUBDIRS = Hybrid HybridEntropy Tabulated TabulatedEntropy
 
 # Source files in this directory
-SRCS = check_eos_support.c               \
+SRCS = report_and_abort.c                   \
+       check_eos_support.c               \
        enforce_outflow.c                 \
        A_flux_rhs.c                         \
        A_i_outer_boundaries.c               \

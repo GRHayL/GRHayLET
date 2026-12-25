@@ -188,7 +188,7 @@ void GRHayLHD_hybrid_enforce_primitive_limits_and_compute_conservs(const cGH* cc
   bool speed_limited = false;
   ghl_error_codes_t error = ghl_enforce_primitive_limits_and_compute_u0(
         ghl_params, ghl_eos, &ADM_metric, prims, &speed_limited);
-  ghl_abort_if_error(error);
+  if(error) GRHayLHD_report_and_abort(cctkGH, index, -1, error, &ADM_metric, prims, NULL);
 
   ghl_conservative_quantities cons = {0};
   ghl_compute_conservs(&ADM_metric, &metric_aux, prims, &cons);

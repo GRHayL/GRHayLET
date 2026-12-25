@@ -10,17 +10,17 @@ void GRHayLHDX_tabulated_entropy_evaluate_fluxes_dir(CCTK_ARGUMENTS) {
   constexpr std::array<int, Loop::dim> facetype = {flux_dir!=0, flux_dir!=1, flux_dir!=2};
   const Loop::GF3D2layout flux_layout(cctkGH, facetype);
 
-  constexpr void (*calculate_characteristic_speed)(
+  constexpr ghl_error_codes_t (*calculate_characteristic_speed)(
         ghl_primitive_quantities *restrict prims_r,
         ghl_primitive_quantities *restrict prims_l,
         const ghl_eos_parameters *restrict eos,
         const ghl_metric_quantities *restrict ADM_metric_face,
         CCTK_REAL *cmin, CCTK_REAL *cmax)
-    = flux_dir==0 ? &ghl_calculate_characteristic_speed_dirn0 :
-      flux_dir==1 ? &ghl_calculate_characteristic_speed_dirn1 :
-                    &ghl_calculate_characteristic_speed_dirn2 ;
+    = flux_dir==0 ? &ghl_calculate_characteristic_speed_dirn0_checked :
+      flux_dir==1 ? &ghl_calculate_characteristic_speed_dirn1_checked :
+                    &ghl_calculate_characteristic_speed_dirn2_checked ;
 
-  constexpr void (*calculate_HLLE_fluxes)(
+  constexpr ghl_error_codes_t (*calculate_HLLE_fluxes)(
         ghl_primitive_quantities *restrict prims_r,
         ghl_primitive_quantities *restrict prims_l,
         const ghl_eos_parameters *restrict eos,
@@ -28,9 +28,9 @@ void GRHayLHDX_tabulated_entropy_evaluate_fluxes_dir(CCTK_ARGUMENTS) {
         const CCTK_REAL cmin,
         const CCTK_REAL cmax,
         ghl_conservative_quantities *restrict cons_fluxes)
-    = flux_dir==0 ? &ghl_calculate_HLLE_fluxes_dirn0_tabulated_entropy :
-      flux_dir==1 ? &ghl_calculate_HLLE_fluxes_dirn1_tabulated_entropy :
-                    &ghl_calculate_HLLE_fluxes_dirn2_tabulated_entropy ;
+    = flux_dir==0 ? &ghl_calculate_HLLE_fluxes_dirn0_tabulated_entropy_checked :
+      flux_dir==1 ? &ghl_calculate_HLLE_fluxes_dirn1_tabulated_entropy_checked :
+                    &ghl_calculate_HLLE_fluxes_dirn2_tabulated_entropy_checked ;
 
   Loop::GF3D2<const CCTK_REAL> v_flux_dir = flux_dir==0 ? vx :
                                             flux_dir==1 ? vy : vz;
@@ -112,10 +112,10 @@ void GRHayLHDX_tabulated_entropy_evaluate_fluxes_dir(CCTK_ARGUMENTS) {
 
     bool speed_limited = false;
     ghl_error_codes_t error = ghl_limit_v_and_compute_u0(ghl_params, &ADM_metric_face, &prims_r, &speed_limited);
-    ghl_abort_if_error(error);
+    if(error) GRHayLHDX_report_and_abort(cctkGH, p.I, flux_dir, error, ADM_metric_face, prims_r, &prims_l);
 
     error = ghl_limit_v_and_compute_u0(ghl_params, &ADM_metric_face, &prims_l, &speed_limited);
-    ghl_abort_if_error(error);
+    if(error) GRHayLHDX_report_and_abort(cctkGH, p.I, flux_dir, error, ADM_metric_face, prims_r, &prims_l);
 
     // We must now compute eps and T
     ghl_tabulated_enforce_bounds_rho_Ye_P(ghl_eos, &prims_r.rho, &prims_r.Y_e, &prims_r.press);
@@ -128,8 +128,10 @@ void GRHayLHDX_tabulated_entropy_evaluate_fluxes_dir(CCTK_ARGUMENTS) {
 
     CCTK_REAL cmin, cmax;
     ghl_conservative_quantities cons_fluxes;
-    calculate_characteristic_speed(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, &cmin, &cmax);
-    calculate_HLLE_fluxes(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, cmin, cmax, &cons_fluxes);
+    error = calculate_characteristic_speed(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, &cmin, &cmax);
+    if(error) GRHayLHDX_report_and_abort(cctkGH, p.I, flux_dir, error, ADM_metric_face, prims_r, &prims_l);
+    error = calculate_HLLE_fluxes(&prims_r, &prims_l, ghl_eos, &ADM_metric_face, cmin, cmax, &cons_fluxes);
+    if(error) GRHayLHDX_report_and_abort(cctkGH, p.I, flux_dir, error, ADM_metric_face, prims_r, &prims_l);
 
     rho_star_flux(ind_flux) = cons_fluxes.rho;
     tau_flux(ind_flux)      = cons_fluxes.tau;

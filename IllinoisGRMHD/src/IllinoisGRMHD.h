@@ -128,13 +128,24 @@ void IllinoisGRMHD_A_flux_rhs(
       /*const*/ CCTK_REAL **cmax,
       CCTK_REAL *restrict A_rhs);
 
+// Prints the location and local state of a GRHayL error and stops the run.
+void IllinoisGRMHD_report_and_abort(
+      const cGH *cctkGH,
+      const int index,
+      const int flux_dir,
+      const ghl_error_codes_t error,
+      const ghl_metric_quantities *restrict metric,
+      const ghl_primitive_quantities *restrict prims_r,
+      const ghl_primitive_quantities *restrict prims_l);
+
 // Defined in Tabulated/calculate_fluxes_rhs.c; TabulatedEntropy uses it too.
 bool IllinoisGRMHD_tabulated_face_eps_T(
       ghl_primitive_quantities *restrict prims,
       const CCTK_REAL rho_donor,
       const CCTK_REAL Y_e_donor,
       const CCTK_REAL press_donor,
-      const CCTK_REAL temperature_donor);
+      const CCTK_REAL temperature_donor,
+      ghl_error_codes_t *restrict error);
 
 /****************************************************************/
 #endif // GRHAYLMHD_H_

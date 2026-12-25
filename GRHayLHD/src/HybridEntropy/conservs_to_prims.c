@@ -220,7 +220,7 @@ void GRHayLHD_hybrid_entropy_conservs_to_prims(CCTK_ARGUMENTS) {
         // Enforce limits on primitive variables and recompute conservatives.
         error = ghl_enforce_primitive_limits_and_compute_u0(
               ghl_params, ghl_eos, &ADM_metric, &prims, &diagnostics.speed_limited);
-        ghl_abort_if_error(error);
+        if(error) GRHayLHD_report_and_abort(cctkGH, index, -1, error, &ADM_metric, &prims, NULL);
 
         rho[index]     = prims.rho;
         press[index]   = prims.press;

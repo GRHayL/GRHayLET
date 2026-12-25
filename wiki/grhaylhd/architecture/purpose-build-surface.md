@@ -45,7 +45,8 @@ Evidence (scientific/interface requirement): `ccl:GRHayLHD/configuration.ccl#req
 
 Root `SUBDIRS` names Hybrid, HybridEntropy, Tabulated, and TabulatedEntropy. Root
 `SRCS` lists the metric derivative and face interpolation helpers, stress-energy
-computation, both HydroBase velocity converters, symmetry setup, and MoL registration.
+computation, both HydroBase velocity converters, symmetry setup, MoL registration, and
+the report printed before an abort.
 Claim ARCH-BUILD-01 · declared · build-surface · Common
 Evidence (descriptive behavior): `build:GRHayLHD/src/make.code.defn#field=SRCS`, `build:GRHayLHD/src/make.code.defn#field=SUBDIRS`
 

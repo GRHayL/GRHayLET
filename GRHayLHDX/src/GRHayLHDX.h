@@ -62,4 +62,14 @@ extern "C" void GRHayLHDX_compute_metric_derivs(
       const Loop::GF3D2<const CCTK_REAL> gzz,
       ghl_metric_quantities *restrict metric_derivs);
 
+// Prints the location and local state of a GRHayL error and stops the run.
+void GRHayLHDX_report_and_abort(
+      const cGH *cctkGH,
+      const Loop::vect<int, Loop::dim> I,
+      const int flux_dir,
+      const ghl_error_codes_t error,
+      const ghl_metric_quantities &metric,
+      const ghl_primitive_quantities &prims_r,
+      const ghl_primitive_quantities *prims_l);
+
 #endif // GRHAYLHDX_H_
